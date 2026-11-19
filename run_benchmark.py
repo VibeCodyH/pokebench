@@ -24,7 +24,7 @@ import yaml
 
 from milestones import MILESTONES, MilestoneTracker
 from providers import get_provider
-from categories import (CATEGORIES, RVB, RVB4_HISTORY_HEADER, RVB_MAX_PRESSES, TAB, rvb_category,
+from categories import (CATEGORIES, FRLG_TAB, RVB, RVB4_HISTORY_HEADER, RVB_MAX_PRESSES, TAB, rvb_category,
                         rvb_history_entry, rvb_user_message, rvb_user_parts)
 from qwen_red import (
     ALLOWED,
@@ -281,7 +281,7 @@ def game_epoch(server):
 def record_milestones(server, tracker, state, turn, epoch=None):
     before = set(tracker.first_turn)
     tracker.update(state, turn)
-    for key, label, _ in MILESTONES:
+    for key, label, _ in tracker.ladder:
         if key in tracker.first_turn and key not in before:
             print(f"🏁 MILESTONE: {label} (turn {turn})", flush=True)
             event(server, "key_moment", description=f"Milestone: {label}", category="milestone")
@@ -291,7 +291,7 @@ def record_milestones(server, tracker, state, turn, epoch=None):
                               timeout=10)
             except Exception:
                 pass
-    return "beat_brock" in tracker.first_turn
+    return tracker.goal_key in tracker.first_turn
 
 
 def save_game(server, name):
@@ -339,8 +339,7 @@ def milestone_anchor_turn(tracker, keep):
     """Turn to start the prompt window at: the first-hit turn of the keep-th milestone from
     the newest one reached. Fewer than `keep` milestones reached -> 0 (keep all history).
     furthest_index is monotonic, so regressing off a milestone never moves the anchor back."""
-    recorded = [MILESTONES[i][0] for i in range(len(MILESTONES))
-                if MILESTONES[i][0] in tracker.first_turn]
+    recorded = [key for key, _l, _p in tracker.ladder if key in tracker.first_turn]
     if len(recorded) < keep:
         return 0
     return tracker.first_turn[recorded[-keep]]
@@ -477,7 +476,7 @@ def load_resume(run_dir, model, cat, budget):
         have = prior.get(field, TAB if field == "category" else None)
         if have != want:
             raise SystemExit(f"refusing to resume: {field} is {have!r} in {summary_path} but {want!r} here")
-    if prior.get("termination_reason") == "beat_brock" or prior.get("turns_used", 0) >= budget:
+    if prior.get("termination_reason") in ("beat_brock", "beat_misty") or prior.get("turns_used", 0) >= budget:
         raise SystemExit(f"refusing to resume: {run_dir} already finished ({prior.get('termination_reason')}, "
                          f"{prior.get('turns_used')}/{budget} turns)")
 
@@ -599,7 +598,11 @@ def run(model, provider, server, budget=1000, run_name="run", no_frames=False,
     print(f"run artifacts -> {artifact_dir}  (category {cat.id}, prompt {cat.prompt_version}/{cat.prompt_sha}, "
           f"ctx {model['num_ctx']}{', CALIBRATION: not a board result' if calibration else ''})", flush=True)
 
-    tracker = MilestoneTracker()
+    if cat.id == FRLG_TAB:
+        from frlg_milestones import FRLGMilestoneTracker
+        tracker = FRLGMilestoneTracker()
+    else:
+        tracker = MilestoneTracker()
     # Read once, at the start, and carry it on every milestone post: that is what makes a post
     # from a previous run identifiable as stale rather than merely late.
     epoch = game_epoch(server)
@@ -663,7 +666,8 @@ def run(model, provider, server, budget=1000, run_name="run", no_frames=False,
         finally:
             note_presses(count)
     name = model.get("display_name")
-    identity = (f"You are {name}, an AI playing Pokémon Red live on stream." if name
+    game_name = "Pokémon FireRed" if cat.id == FRLG_TAB else "Pokémon Red"
+    identity = (f"You are {name}, an AI playing {game_name} live on stream." if name
                 else resolve_identity(model["api_model_id"], model["provider"]))
     system_prompt = cat.render_system(identity)  # for TAB this is qwen_red.render_system, byte for byte
     turn = 0
@@ -697,7 +701,7 @@ def run(model, provider, server, budget=1000, run_name="run", no_frames=False,
         turn = turns_done = resume["turn"]
         failed_attempts, blackouts = resume["failed_attempts"], resume["blackouts"]
         acted, save_name = True, f"{run_id}-auto"
-        for key, label, _ in MILESTONES:   # the restarted server's journey tracker starts empty
+        for key, label, _ in tracker.ladder:   # the restarted server's journey tracker starts empty
             if key in tracker.first_turn:
                 try:
                     requests.post(f"{server}/milestones", json={"key": key, "label": label,
@@ -746,8 +750,8 @@ def run(model, provider, server, budget=1000, run_name="run", no_frames=False,
                 continue
 
             if record(state, turn):
-                print(f"🏆 Brock defeated at turn {turn} — ceiling reached, ending run.", flush=True)
-                termination = "beat_brock"
+                print(f"🏆 {tracker.ladder[tracker.furthest_index][1]} at turn {turn} — ceiling reached, ending run.", flush=True)
+                termination = tracker.goal_key   # "beat_brock" on Red, "beat_misty" on FireRed
                 break
             if cat.id == RVB:
                 # Screenshot plus the model's own past. No state text, no map, no screen text, and
@@ -763,9 +767,11 @@ def run(model, provider, server, budget=1000, run_name="run", no_frames=False,
                 user = (rvb_user_parts if cat.cached_layout else rvb_user_message)(shown_notes, recent, clock)
             else:
                 notes_dropped = 0
-                head = f"NOTES:\n{notes or '(no notes yet)'}\n\nRECENT TURNS:\n"
+                frlg = cat.id == FRLG_TAB
+                clock_line = f"TURN {turn} OF {budget}.\n\n" if frlg else ""  # FireRed's prompt promises the clock
+                head = f"{clock_line}NOTES:\n{notes or '(no notes yet)'}\n\nRECENT TURNS:\n"
                 tail = (f"\n\nSTATE:\n{compact(state)}\n\nSCREEN TEXT (words on screen right now):\n{screen_text}"
-                        f"\n\nWALKABILITY MAP (you are @ at E5):\n{amap}"
+                        f"\n\nWALKABILITY MAP (you are @ at {'H5' if frlg else 'E5'}):\n{amap}"
                         "\n\nThe screenshot is attached. Take your turn.")
                 anchor = milestone_anchor_turn(tracker, MILESTONE_WINDOW)
                 windowed = [h for h, t in zip(history, history_turns) if t >= anchor]
@@ -1033,8 +1039,8 @@ def run(model, provider, server, budget=1000, run_name="run", no_frames=False,
                     print(f"💀 BLACKOUT (turn {turn})", flush=True)
             # /action supplies RAM state: credit even a milestone on the last budgeted turn.
             if isinstance(state_after, dict) and record(state_after, turn):
-                print(f"🏆 Brock defeated at turn {turn} — ceiling reached, ending run.", flush=True)
-                termination = "beat_brock"
+                print(f"🏆 {tracker.ladder[tracker.furthest_index][1]} at turn {turn} — ceiling reached, ending run.", flush=True)
+                termination = tracker.goal_key   # "beat_brock" on Red, "beat_misty" on FireRed
                 break
             # Every turn, not every 25th: a runner killed without its `finally` (a container
             # restart) leaves this save as the resume point, and it must match the log's last turn.

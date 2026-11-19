@@ -39,6 +39,24 @@ MILESTONES = [
 GOAL_KEY = "beat_misty"
 
 
+from milestones import MilestoneTracker as _RedTracker  # noqa: E402
+
+
+class FRLGMilestoneTracker(_RedTracker):
+    """run_benchmark's tracker interface on the FireRed ladder: starts once the player is in the house
+    (the title screen's zeroed RAM reads map 0.0), ends the run on Misty's badge."""
+
+    ladder = MILESTONES
+    goal_key = GOAL_KEY
+
+    def update(self, state, turn: int) -> None:
+        if not self._started:
+            if _map(state) in HOUSE:
+                self._started = True
+            return
+        super().update(state, turn)
+
+
 class Tracker:
     """First turn each rung was true. Nothing counts until the player is on a real map, so the title
     screen's zeroed RAM cannot fire a rung."""

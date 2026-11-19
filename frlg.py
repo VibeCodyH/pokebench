@@ -149,13 +149,24 @@ def map_loaded(emu) -> bool:
 
 
 def install() -> None:
-    """Point pokemon-agent's emulator factory and FireRed reader at the working versions above."""
+    """Point pokemon-agent's emulator factory at FRLGEmulator, and its FireRed reader at frlg_reader's full
+    reader (party, battle, dialog, money, names from ROM), with map names from the decomp's map table."""
+    from frlg_mapnames import MAP_NAMES
+    from frlg_reader import FireRedReader
     _emu_mod._EXT_MAP[".gba"] = FRLGEmulator   # create_emulator picks the class by ROM extension
     R = _fr.FireRedMemoryReader
-    R.read_player = _read_player
-    R.read_map_info = _read_map_info
-    R.read_party = lambda self: []
-    R.read_bag = lambda self: []
-    R.read_battle = lambda self: {"in_battle": False, "type": "unknown"}
-    R.read_dialog = lambda self: {"active": False}
-    R.read_flags = _read_flags
+
+    def full(self):
+        r = self.__dict__.get("_full")
+        if r is None or r.emu is not self.emu:
+            r = self.__dict__["_full"] = FireRedReader(self.emu)
+        return r
+
+    def read_map_info(self):
+        info = full(self).read_map_info() or {}
+        info["map_name"] = MAP_NAMES.get(info.get("map_id"), info.get("map_name"))  # "Pallet Town Oak's Lab", not "PALLET TOWN"
+        return info
+
+    for name in ("read_player", "read_party", "read_bag", "read_battle", "read_dialog", "read_flags"):
+        setattr(R, name, (lambda n: lambda self: getattr(full(self), n)())(name))
+    R.read_map_info = read_map_info

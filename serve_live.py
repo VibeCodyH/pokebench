@@ -363,8 +363,62 @@ _RAW_BUTTONS = {"up": "walk_up", "down": "walk_down", "left": "walk_left", "righ
                 "l": "press_l", "r": "press_r"}  # L/R exist on the GBA only; the Red emulator rejects them
 
 
+async def _a_until_dialog_end_gba() -> dict:
+    """FireRed's a_until_dialog_end, on frlg_reader's dialog read (text box frame, printer, A-wait in the
+    script context). Presses A only while a box is waiting for A (or still printing, which A speeds up),
+    and stops when the box closes or when a box stays up for ~0.5 s that is neither printing nor waiting
+    for A: that is a YES/NO or other choice, or a cutscene, and the model decides what comes next.
+    Same 100-press cap and transcript shape as Red's."""
+    said, presses, reason = [], 0, "no_dialog"
+
+    def page():
+        d = S._reader.read_dialog() or {}
+        return bool(d.get("active")), bool(d.get("printing")), bool(d.get("waiting_for_input")), (d.get("text") or "").strip()
+
+    for _ in range(_A_UNTIL_CAP):
+        active, printing, waiting, text = await S._run_sync(page)
+        if not active and presses:
+            # Cutscenes close the box between speakers (Oak's line, then Green's): give the next box the same
+            # ~3 s Red's macro waits before calling the dialogue over (2026-11-19: stopped between Oak and Green).
+            for _ in range(_REOPEN_GRACE_TICKS):
+                await S._run_sync(S._emulator.tick, 30)
+                active, printing, waiting, text = await S._run_sync(page)
+                if active:
+                    break
+        if not active:
+            reason = "closed" if presses else "no_dialog"
+            break
+        if not (printing or waiting):
+            await S._run_sync(S._emulator.tick, 30)  # a page turn or a box about to wait: look again before calling it a choice
+            active, printing, waiting, text = await S._run_sync(page)
+            if not active:
+                reason = "closed"
+                break
+            if not (printing or waiting):
+                reason = "choice_or_cutscene"
+                break
+        if text and (not said or said[-1] != text):
+            said.append(text)
+        await S._run_sync(S._emulator.press, "a", 8)
+        await S._run_sync(S._emulator.tick, 12)
+        presses += 1
+    else:
+        reason = "capped"
+    await S._run_sync(S._emulator.tick, 6)
+    _, _, _, last = await S._run_sync(page)
+    if last and (not said or said[-1] != last):
+        said.append(last)
+    # Red's keys (stop_reason, text list, trace), so run_benchmark's TAB path quotes FireRed dialogue unchanged.
+    return {"presses": presses, "stop_reason": reason, "text": _squash([t.replace("\n", " ") for t in said]),
+            "trace": [], "settle": "cleared"}
+
+
 async def _execute_unlocked(action_str: str):
     a = action_str.strip().lower()
+    if a == "a_until_dialog_end" and _GBA:
+        res = await _a_until_dialog_end_gba()
+        _last_settle["busy_reason"] = res["settle"]
+        return res
     if a == "a_until_dialog_end":
         res = await _a_until_dialog_end()
         _last_settle["busy_reason"] = res["settle"]  # the helper already settled its final traced snapshot
@@ -395,6 +449,12 @@ def _map_loaded() -> bool:
         import frlg
         return frlg.map_loaded(S._emulator)
     return S._emulator.read_range(_MAP_HEADER, 2) != b"\x00\x00"
+
+
+def _gba_box_text() -> str:
+    """FireRed: the text in the open box, one line (Red's _box_lines equivalent)."""
+    d = S._reader.read_dialog() or {}
+    return (d.get("text") or "").replace("\n", " ").strip() if d.get("active") else ""
 
 
 def _state_dict() -> dict:
@@ -606,7 +666,8 @@ async def traced_action(req: S.ActionRequest):
                 after = await S._run_sync(_pose)
                 if after.get("map_id") != before.get("map_id") and not _GBA:
                     after = await _settle_warp(after)
-                said = "" if _GBA else await S._run_sync(lambda: _box_lines() if _dialog_open() else "")
+                said = (await S._run_sync(_gba_box_text) if _GBA
+                        else await S._run_sync(lambda: _box_lines() if _dialog_open() else ""))
             step = {"action": a, "before": before, "after": after, "dialog": detail, "settle": settle}
             if said and not isinstance(detail, dict):
                 step["said"] = said  # the page a plain press left on screen (a_until carries its own transcript)
@@ -749,8 +810,18 @@ async def get_frame():
             def _build_gba():
                 state = _state_dict()
                 b64 = base64.b64encode(S._get_screenshot_bytes()).decode("ascii")
-                return {"state": state, "screenshot_b64": b64, "ascii": None, "screen_text": "", "warps": [],
-                        "dialog_open": False, "menu_open": False, "map_loaded": _map_loaded(), "in_battle": False,
+                dlg = state.get("dialog") or {}
+                in_battle = bool((state.get("battle") or {}).get("in_battle"))
+                ascii_map = None
+                if not in_battle and _map_loaded():
+                    # FireRed's map comes back as frame["ascii"]; the state keeps no "collision" key, so the TAB
+                    # runner's Red build_map returns None and falls through to this (frlg_collision.py).
+                    import frlg_collision
+                    col = frlg_collision.build_collision_grid(S._emulator)
+                    ascii_map = None if col.get("error") else frlg_collision.render_ascii(col)
+                return {"state": state, "screenshot_b64": b64, "ascii": ascii_map, "screen_text": _gba_box_text(),
+                        "warps": [], "dialog_open": bool(dlg.get("active")), "menu_open": False,
+                        "map_loaded": _map_loaded(), "in_battle": in_battle,
                         "settle": "none"}
             return await S._run_sync(_build_gba)
     async with _lock:

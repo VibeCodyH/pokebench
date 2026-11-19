@@ -21,6 +21,7 @@ from qwen_red import SYSTEM as TAB_SYSTEM
 
 TAB = "tab"
 RVB = "rvb"
+FRLG_TAB = "frlg-tab"   # FireRed v2 TAB (pre-release, frlg_tab.py); no board admits it yet
 
 RVB_BUTTONS = ("up", "down", "left", "right", "a", "b", "start", "select")
 RVB_MAX_PRESSES = 6
@@ -133,6 +134,14 @@ CATEGORIES = {
     TAB: Category(TAB, TAB_PROMPT_VERSION, TAB_PROMPT_SHA, TAB_SYSTEM, frozenset(TAB_ALLOWED), TAB_SCHEMA),
     RVB: rvb_category("game"),
 }
+
+
+def _frlg_tab_category() -> Category:
+    from frlg_tab import PROMPT_SHA as FRLG_SHA, PROMPT_VERSION as FRLG_VERSION, SYSTEM as FRLG_SYSTEM
+    return Category(FRLG_TAB, FRLG_VERSION, FRLG_SHA, FRLG_SYSTEM, frozenset(TAB_ALLOWED), TAB_SCHEMA)
+
+
+CATEGORIES[FRLG_TAB] = _frlg_tab_category()
 
 
 def rvb_history_entry(turn: int, thought: str, actions: list) -> str:
