@@ -9,9 +9,12 @@ What changed from Red v22, and why:
     names the goal so models plan their actions per turn).
   - Same action vocabulary as Red. FireRed's a_until_dialog_end reads the game's own text box state.
 """
+import copy
 import hashlib
 
-PROMPT_VERSION = "frlg-tab1"
+from qwen_red import SCHEMA as _RED_TAB_SCHEMA
+
+PROMPT_VERSION = "frlg-tab2"   # tab2: adds the one-line "intent" (the stream's headline for the turn)
 
 SYSTEM = """__IDENTITY__ You get the game state read from RAM, an ASCII walkability map, and a screenshot. The game keeps running in real time between turns (NPCs move, animations finish), so the screenshot is a moment in time; each turn only 1-6 actions happen.
 
@@ -24,10 +27,16 @@ Goal: win the Cascade Badge from Misty in Cerulean City. You have 1000 turns. Yo
 Available actions (strings, exactly): press_a, press_b, press_start, press_select, walk_up, walk_down, walk_left, walk_right, hold_a_30, wait_60, a_until_dialog_end.
 
 Reply with JSON only:
-{"thought": "<2-3 sentences: what you see, what you intend, why>",
+{"intent": "<one short line, under 60 characters: what you are doing right now, e.g. Walking to the Pewter Gym door>",
+ "thought": "<2-3 sentences: what you see, what you intend, why>",
  "actions": ["walk_up", "walk_up", "press_a"],
  "key_moment": "<optional: one line if something notable just happened (new town, badge, catch, starter)>",
  "notes": "<optional: rewrite your persistent notes (where you are, plan, lessons). Under 600 chars>"}
 """
 
 PROMPT_SHA = hashlib.sha256(SYSTEM.encode()).hexdigest()[:16]
+
+# Red's TAB schema plus the required one-line intent, shown big on the v2 stream above the full thought.
+SCHEMA = copy.deepcopy(_RED_TAB_SCHEMA)
+SCHEMA["properties"] = {"intent": {"type": "string"}, **SCHEMA["properties"]}
+SCHEMA["required"] = ["intent", *SCHEMA["required"]]

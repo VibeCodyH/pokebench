@@ -895,6 +895,7 @@ def run(model, provider, server, budget=1000, run_name="run", no_frames=False,
             for key, value in tokens.items():
                 total_tokens[key] = total_tokens.get(key, 0) + value
             thought = str(plan.get("thought") or "").strip()
+            intent = str(plan.get("intent") or "").strip()[:80]   # v2 prompts only: the stream's one-line headline
             proposed = plan.get("actions")
             if cat.id == RVB:
                 # No wait_60 fallback: an empty list is a turn spent pressing nothing. The game
@@ -904,9 +905,15 @@ def run(model, provider, server, budget=1000, run_name="run", no_frames=False,
             else:
                 actions = ([action for action in proposed if isinstance(action, str) and action in ALLOWED][:6]
                            if isinstance(proposed, list) else []) or ["wait_60"]
+            dropped = ([str(a) for a in proposed if not (isinstance(a, str) and a in cat.allowed)]
+                       if isinstance(proposed, list) else [])   # anything outside the category's actions: logged, never run
             print(f"\n=== turn {turn} | {compact(state).splitlines()[0]} | model {elapsed:.0f}s ===", flush=True)
+            if intent:
+                print(f"🎯 {intent}", flush=True)
             print(f"💭 {thought}\n  ▶ {' '.join(actions) or '(no presses)'}", flush=True)
-            event(server, "reasoning", text=thought, turn=turn)   # turn: the v2 page tags the field log with it
+            if dropped:
+                print(f"[turn {turn}] dropped actions (not allowed in {cat.id}): {dropped}", flush=True)
+            event(server, "reasoning", text=thought, intent=intent, turn=turn)   # turn: the v2 page tags the field log with it
             event(server, "decision", text=" ".join(actions) or "(no presses)", turn=turn)
             if plan.get("key_moment"):
                 event(server, "key_moment", description=str(plan["key_moment"])[:200], category="milestone", turn=turn)
@@ -1014,6 +1021,8 @@ def run(model, provider, server, budget=1000, run_name="run", no_frames=False,
             }
             if notes_dropped:
                 row["notes_dropped_chars"] = notes_dropped
+            if dropped:
+                row["dropped_actions"] = dropped
             with open(log_path, "a") as output:
                 output.write(json.dumps(row) + "\n")
             turns_done = turn

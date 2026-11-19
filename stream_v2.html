@@ -82,13 +82,15 @@
   .avatar{display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:2px}
   .avatar svg{width:42px;height:63px;shape-rendering:crispEdges}
   .avatar .fam{font:900 9px/1 var(--mono);letter-spacing:.08em;color:var(--muted)}
-  .thought-main{min-width:0;min-height:0;height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:8px}
+  .thought-main{min-width:0;min-height:0;height:100%;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:7px}
+  #intent{font:900 22px/1.2 var(--sans);letter-spacing:-.2px;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  #intent:empty{display:none}
   .thought-head{display:flex;align-items:center;gap:8px;white-space:nowrap}
   .thought-head .tturn{font:900 11px/1 var(--mono);background:var(--ink);color:var(--paper);padding:4px 6px;border-radius:4px}
   .tstate{font:800 11px/1 var(--mono);color:var(--muted);letter-spacing:.04em;white-space:nowrap;margin-left:auto;align-self:center}
   .tstate.busy{color:var(--ember-deep)}
   .actrow{display:flex;align-items:center;gap:10px;min-width:0}
-  #thought{font:500 20px/1.32 var(--sans);overflow:hidden;min-height:0}
+  #thought{font:500 20px/1.32 var(--sans);overflow:hidden;min-height:0;color:#36332d}
   #thought.long{-webkit-mask-image:linear-gradient(#000 80%,transparent);mask-image:linear-gradient(#000 80%,transparent)}
   #thought.waiting{color:var(--muted);font-style:italic}
   #inputs{display:flex;flex-wrap:wrap;gap:6px;min-height:28px}
@@ -102,13 +104,25 @@
   .route-head .stops{font:900 12px/1 var(--mono);color:var(--ink)}
   .goal{margin-left:auto;font:900 12px/1 var(--mono);letter-spacing:.06em;background:var(--ink);color:var(--paper);padding:6px 9px;border-radius:5px}
   .goal em{font-style:normal;color:var(--gold)}
-  .turnline{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:12px;margin:10px 0 10px}
+  .turnline{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;margin:10px 0 10px}
+  .vsrec{font:900 13px/1 var(--mono);padding:5px 8px;border-radius:6px;border:2px solid var(--ink);white-space:nowrap}
+  .vsrec.ahead{background:#d9f2df;color:#17643a}.vsrec.behind{background:#fde0d9;color:#a32b18}.vsrec.even,.vsrec.none{background:#f2ece0;color:#4a463f}
+  .recline{margin-top:8px;font:700 11.5px/1.2 var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .recline b{color:var(--ink)}
   .turnline .big{font:950 22px/1 var(--mono);letter-spacing:-.5px;font-variant-numeric:tabular-nums}
   .turnline .big em{font-style:normal;color:var(--muted);font-size:14px;font-weight:800;letter-spacing:0}
   .turnline .bar{height:12px;border:2px solid var(--ink);border-radius:99px;background:#efe8d9;overflow:hidden}
   .turnline .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--flame),var(--ember))}
   #ladder{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:column;grid-template-rows:repeat(6,auto);gap:3px 12px}
-  .stop{display:grid;grid-template-columns:20px 1fr auto;align-items:center;gap:8px;height:27px;padding:0 6px;border-radius:6px;font:700 15px/1 var(--sans);color:#9c968a}
+  .stop{display:grid;grid-template-columns:20px 1fr auto auto;align-items:center;gap:7px;height:27px;padding:0 6px;border-radius:6px;font:700 15px/1 var(--sans);color:#9c968a}
+  .stop .d{font:900 12px/1 var(--mono);padding:3px 5px;border-radius:5px;min-width:38px;text-align:center;font-variant-numeric:tabular-nums}
+  .stop .d:empty{display:none}
+  .d.ahead{background:#d9f2df;color:#17643a}
+  .d.behind{background:#fde0d9;color:#a32b18}
+  .d.even{background:#ece6d8;color:#4a463f}
+  .d.live{animation:blink 1.6s steps(2) infinite}
+  @keyframes blink{50%{opacity:.55}}
+  .stop .t.target{color:#b4ad9f;font-weight:700}
   .stop .mk{width:16px;height:16px;border-radius:99px;border:2px solid #c9c0ad;justify-self:center}
   .stop .t{font:800 13px/1 var(--mono);color:#b4ad9f;font-variant-numeric:tabular-nums}
   .stop.hit{color:var(--ink)}
@@ -178,6 +192,7 @@
         <div class="avatar"><svg viewBox="0 0 32 48" aria-hidden="true"><use href="#art-trainer"/></svg><span class="fam" id="fam">MODEL</span></div>
         <div class="thought-main">
           <div class="thought-head"><span class="label" id="thinkHead">MODEL</span><span class="tturn" id="tTurn" hidden></span><span class="tstate" id="tState"></span></div>
+          <div id="intent"></div>
           <div id="thought" class="waiting">Waiting for turn 1…</div>
           <div id="inputs"><span class="empty">no buttons yet</span></div>
         </div>
@@ -185,8 +200,9 @@
 
       <div class="card route-card">
         <div class="route-head"><span class="label">ROUTE</span><span class="stops" id="stops">0 / 12 stops</span><span class="goal">GOAL · <em id="goalName">MISTY</em> · <span id="goalBadge">CASCADE BADGE</span></span></div>
-        <div class="turnline"><span class="big"><span id="turn">0</span><em> / <span class="bud">1000</span> turns</em></span><div class="bar"><i id="budgetBar" style="width:0%"></i></div></div>
+        <div class="turnline"><span class="big"><span id="turn">0</span><em> / <span class="bud">1000</span> turns</em></span><div class="bar"><i id="budgetBar" style="width:0%"></i></div><span class="vsrec none" id="vsrec">NO RECORD</span></div>
         <div id="ladder"></div>
+        <div class="recline" id="recline">No record yet: the first finished FireRed run sets it.</div>
       </div>
     </div>
 
@@ -208,6 +224,7 @@ const GYMS=new Set(['beat_brock','beat_misty']);
 const INPUT_MAP={walk_up:"▲",walk_down:"▼",walk_left:"◀",walk_right:"▶",press_a:"A",press_b:"B",press_start:"START",press_select:"SELECT",a_until_dialog_end:"A ×…",wait_60:"WAIT",hold_a_30:"HOLD A",up:"▲",down:"▼",left:"◀",right:"▶",a:"A",b:"B",l:"L",r:"R",start:"START",select:"SELECT"};
 let ladder=[], hit={}, lastModel='', lastGameId='', caught=0, lastLog='', budget=1000, sesAnchor=Date.now(), stallS=0;
 let curTurn=0, thoughtTurn=null, lastThought='', decidedAt=0, FREEZE=false, replaying=false;
+let record=null, recordAt=0, category='frlg-tab';
 const esc=s=>(s??'').toString().replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function show(b64){ if(typeof b64==='string'&&b64.length){ screenEl.src='data:image/png;base64,'+b64.replace(/^data:image\/png;base64,/,''); $('standby').hidden=true; } }
 // The field log holds what already happened: milestones and the model's EARLIER thoughts (the current one is in the card above).
@@ -218,7 +235,8 @@ function logRow(txt,moment,turn){
   d.innerHTML=`<span class="tt">${turn!=null?'T'+esc(turn):''}</span><span class="tx">${esc(t)}</span>`;
   l.prepend(d); while(l.children.length>2) l.lastChild.remove();
 }
-function setThought(text,turn){
+function setThought(text,turn,intent){
+  $('intent').textContent=(intent||'').trim();
   if(lastThought) logRow(lastThought,false,thoughtTurn);   // the previous turn's thought moves down into the log
   lastThought=text||''; thoughtTurn=turn??(replaying?null:curTurn+1);
   const el=$('thought'); el.textContent=lastThought||'Waiting for turn 1…'; el.classList.toggle('waiting',!lastThought); fitThought();
@@ -226,10 +244,10 @@ function setThought(text,turn){
   $('tState').textContent='choosing buttons'; $('tState').classList.add('busy'); decidedAt=0;
 }
 // The whole thought always shows: start at 20px and step down to 14px until it fits the card.
-function fitThought(){ const el=$('thought'); let fits=false; for(let px=20;px>=14;px--){ el.style.fontSize=px+'px'; if(el.scrollHeight<=el.clientHeight+1){ fits=true; break; } } el.classList.toggle('long',!fits); }
+function fitThought(){ const el=$('thought'); let fits=false; const top=$('intent').textContent?17:20; for(let px=top;px>=13;px--){ el.style.fontSize=px+'px'; if(el.scrollHeight<=el.clientHeight+1){ fits=true; break; } } el.classList.toggle('long',!fits); }
 function resetView(){
   $('log').innerHTML='<div class="none">Nothing yet. Milestones and earlier thoughts land here.</div>'; lastLog=''; lastThought=''; thoughtTurn=null; decidedAt=0;
-  $('thought').textContent='Waiting for turn 1…'; $('thought').classList.add('waiting'); $('tTurn').hidden=true; $('tState').textContent=''; fitThought();
+  $('thought').textContent='Waiting for turn 1…'; $('thought').classList.add('waiting'); $('intent').textContent=''; $('tTurn').hidden=true; $('tState').textContent=''; fitThought();
   setInputs(''); hit={}; renderLadder(); renderParty([]); setTurn(0); $('battle').hidden=true;
   $('rLoc').textContent='Awaiting game feed'; $('rMoney').textContent='—'; $('rDex').textContent='0';
 }
@@ -243,7 +261,7 @@ function handle(m){
   switch(m.type){
     case 'screenshot': if(m.data&&m.data.image) show(m.data.image); break;
     case 'milestone': if(m.key){ hit[m.key]=m.turn; renderLadder(); } break;
-    case 'reasoning': case 'thought': setThought(m.text,m.turn); break;
+    case 'reasoning': case 'thought': setThought(m.text,m.turn,m.intent); break;
     case 'decision': setInputs(m.text); decidedAt=replaying?0:Date.now(); $('tState').textContent='buttons sent'; $('tState').classList.remove('busy'); break;
     case 'stall': if(!m.game||m.game===lastGameId) stallS=Math.max(stallS,+m.stall_s||0); break;
     case 'key_moment': case 'moment': logRow((m.description||'').replace(/^Milestone:\s*/,''),true,m.turn??(replaying?null:curTurn||null)); break;
@@ -275,13 +293,34 @@ function renderLadder(){
   $('ladder').innerHTML=ladder.map(r=>{
     const t=hit[r.key]; let cls='stop'; if(GYMS.has(r.key)) cls+=' gym';
     if(t!=null) cls+=' hit'; else if(!next){cls+=' next'; next=true;}
-    return `<div class="${cls}" title="${esc(r.label)}"><span class="mk"></span><span>${esc(SHORT[r.key]||r.label)}</span><span class="t">${t!=null?'T'+esc(t):(cls.includes('next')?'next':'')}</span></div>`;
+    const rt=record&&record.splits?record.splits[r.key]:undefined;
+    let d='', dc='', tt=t!=null?'T'+t:'', tcls='t';
+    if(t!=null&&rt!=null){ const v=t-rt; d=v===0?'±0':(v<0?'−'+(-v):'+'+v); dc=v<0?'ahead':v>0?'behind':'even'; }
+    else if(t==null&&cls.includes('next')){
+      if(rt!=null&&curTurn>rt){ d='+'+(curTurn-rt); dc='behind live'; }   // already slower than the record here: counts up live
+      tt=rt!=null?'pb '+rt:'next'; if(rt!=null) tcls='t target';
+    } else if(t==null&&rt!=null){ tt='pb '+rt; tcls='t target'; }
+    return `<div class="${cls}" title="${esc(r.label)}"><span class="mk"></span><span>${esc(SHORT[r.key]||r.label)}</span><span class="${tcls}">${esc(tt)}</span><span class="d ${dc}">${esc(d)}</span></div>`;
   }).join('');
+  renderVsRecord();
   const goal=ladder[ladder.length-1]; $('goalName').textContent=(SHORT[goal.key]||goal.label).toUpperCase();
   const gb=(goal.label||'').match(/\(([^)]+)\)/); $('goalBadge').textContent=gb?gb[1].toUpperCase():''; $('goalBadge').previousSibling.textContent=gb?' · ':'';
   $('stops').textContent=`${ladder.filter(r=>hit[r.key]!=null).length} / ${ladder.length} stops`;
 }
 
+// Overall delta: the live one at the next stop when the run is already past the record's turn there, else the last split.
+function renderVsRecord(){
+  const el=$('vsrec'), line=$('recline');
+  if(!record||!record.splits||!Object.keys(record.splits).length){ el.className='vsrec none'; el.textContent='NO RECORD'; line.innerHTML='No record yet: the first finished FireRed run sets it.'; return; }
+  line.innerHTML=`vs record: <b>${esc(record.model)}</b>${record.calibration?' (test run)':''} · ${esc(record.furthest||'')}`;
+  let delta=null;
+  for(const r of ladder){ const t=hit[r.key], rt=record.splits[r.key];
+    if(t!=null&&rt!=null) delta=t-rt;
+    else if(t==null){ if(rt!=null&&curTurn>rt) delta=curTurn-rt; break; } }
+  if(delta==null){ el.className='vsrec even'; el.textContent='VS RECORD'; return; }
+  el.className='vsrec '+(delta<0?'ahead':delta>0?'behind':'even');
+  el.textContent=(delta===0?'±0':(delta<0?'−'+(-delta):'+'+delta))+' VS REC';
+}
 function renderParty(party){
   $('partyCount').textContent=`${party.length} / 6`;
   if(!party.length){ $('party').innerHTML='<div class="none">No Pokémon yet. The starter comes from Professor Oak\'s lab.</div>'; return; }
@@ -320,10 +359,12 @@ async function pollMeta(){
     const e=bt.enemy||{};
     if(bt.in_battle){ $('battle').hidden=false; $('battle').textContent=`${bt.type==='trainer'?'TRAINER':'WILD'} · ${e.species?(e.species+' L'+(e.level??'?')):'BATTLE'}`; } else $('battle').hidden=true;
     renderParty(s.party||[]);
-    if(ms&&ms.ladder){ ladder=ms.ladder; hit=ms.hit||{}; renderLadder(); }
+    if(rm&&rm.category) category=rm.category;
+    if(Date.now()-recordAt>30000){ recordAt=Date.now(); try{ record=await fetch('/record?category='+encodeURIComponent(category)).then(r=>r.json()); }catch(_){ } }
+    if(ms&&ms.ladder){ ladder=ms.ladder; hit=ms.hit||{}; }
     const st=(g.active&&g.active.stats)||{};
     stallS=Math.max(stallS,+st.stall_s||0);
-    setTurn(st.turns??0);
+    setTurn(st.turns??0); renderLadder();
     if(g.active&&g.active.id){ const gm=(gl.games||[]).find(x=>x.id===g.active.id); if(gm&&gm.created_at) sesAnchor=Date.parse(gm.created_at); }
   }catch(_){}
   setTimeout(pollMeta,2000);

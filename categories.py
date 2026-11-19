@@ -137,8 +137,8 @@ CATEGORIES = {
 
 
 def _frlg_tab_category() -> Category:
-    from frlg_tab import PROMPT_SHA as FRLG_SHA, PROMPT_VERSION as FRLG_VERSION, SYSTEM as FRLG_SYSTEM
-    return Category(FRLG_TAB, FRLG_VERSION, FRLG_SHA, FRLG_SYSTEM, frozenset(TAB_ALLOWED), TAB_SCHEMA)
+    from frlg_tab import PROMPT_SHA as FRLG_SHA, PROMPT_VERSION as FRLG_VERSION, SCHEMA as FRLG_SCHEMA, SYSTEM as FRLG_SYSTEM
+    return Category(FRLG_TAB, FRLG_VERSION, FRLG_SHA, FRLG_SYSTEM, frozenset(TAB_ALLOWED), FRLG_SCHEMA)
 
 
 CATEGORIES[FRLG_TAB] = _frlg_tab_category()

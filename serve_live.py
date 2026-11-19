@@ -654,6 +654,49 @@ async def audio_pcm():
     return StreamingResponse(gen(), media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
 
 
+_RUNS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runs")
+_FINISHED = {"budget", "beat_brock", "beat_misty"}   # a stopped/crashed run is not a result, so never the record
+
+
+def _record_for(category: str) -> dict:
+    """The best finished run in this category, for the v2 page's speedrun splits: furthest milestone, then the
+    fewest turns to reach it. Reads the summaries the runner writes at the end of every run, so a run becomes
+    the record the moment it finishes. Calibration runs count while v2 has no scored runs, and say so."""
+    best, best_key = None, None
+    try:
+        names = os.listdir(_RUNS_DIR)
+    except OSError:
+        return {}
+    for name in names:
+        path = os.path.join(_RUNS_DIR, name, "summary.json")
+        try:
+            with open(path) as f:
+                s = __import__("json").load(f)
+        except (OSError, ValueError):
+            continue
+        if s.get("category") != category or s.get("termination_reason") not in _FINISHED:
+            continue
+        ms = {m["key"]: m["turn"] for m in s.get("milestones") or [] if m.get("turn") is not None}
+        idx = s.get("furthest_index", -1)
+        if idx is None or idx < 0 or not ms:
+            continue
+        key = (-idx, ms.get(s.get("furthest_key"), 10**9))
+        if best_key is None or key < best_key:
+            best_key, best = key, s
+    if best is None:
+        return {}
+    return {"run_id": best.get("run_id"), "model": best.get("display_name") or best.get("model"),
+            "calibration": bool(best.get("calibration")), "furthest": best.get("furthest_label"),
+            "turns_used": best.get("turns_used"),
+            "splits": {m["key"]: m["turn"] for m in best.get("milestones") or [] if m.get("turn") is not None}}
+
+
+@S.app.get("/record")
+async def get_record(category: str = "frlg-tab"):
+    """Speedrun comparison for the stream page: the record run's turn at each milestone ({} when none yet)."""
+    return await S._run_sync(_record_for, category)
+
+
 @S.app.get("/events/recent")
 async def recent_events(n: int = 20):
     """Polling fallback for the stream page: last n narration/milestone events."""
