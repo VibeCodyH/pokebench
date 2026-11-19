@@ -613,6 +613,7 @@ def run(model, provider, server, budget=1000, run_name="run", no_frames=False,
             "model": model["api_model_id"], "display_name": model.get("display_name") or "", "think": model["think"], "ctx": model["num_ctx"],
             "route": ("local" if model["provider"] == "ollama" else "api"),
             "prompt_version": cat.prompt_version, "category": cat.id,
+            "game": "firered" if cat.id == FRLG_TAB else "red",   # the stream page's game name
         }, timeout=10)
     except Exception:
         pass
