@@ -125,26 +125,73 @@ function receiveCDP(chunk) {
   }
 }
 
-// The 9:16 feed: the game column over the right column (thoughts, journey, log), one shared
-// scale, each half padded to 720x640 in the page background. Null when the layout can't be read.
+// Runs inside the dashboard via CDP. Tagged cards take precedence over the v1 columns.
+function measureVerticalLayout() {
+  const box = element => {
+    const r = element?.getBoundingClientRect();
+    return r && [r.left, r.top, r.width, r.height];
+  };
+  const bg = getComputedStyle(document.body).backgroundColor;
+  const cards = Array.from(document.querySelectorAll('[data-portrait]'));
+  if (cards.length) {
+    cards.sort((a, b) => Number(a.dataset.portrait) - Number(b.dataset.portrait));
+    return { boxes: cards.map(box), bg };
+  }
+  return { top: box(document.querySelector('.left-col')), bottom: box(document.querySelector('.right-col')), bg };
+}
+
+// Build both video branches, or return null if any required crop is unusable.
 function verticalFilter(layout, width, height) {
   const even = n => 2 * Math.round(n / 2);
   const up = n => 2 * Math.ceil(n / 2), down = n => 2 * Math.floor(n / 2);
-  // Intersect each column with the frame; even edges that stay inside it keep yuv420p crops valid.
-  const crops = [layout?.top, layout?.bottom].map(box => {
+  const cards = Array.isArray(layout?.boxes);
+  const boxes = cards ? layout.boxes : [layout?.top, layout?.bottom];
+  // Intersect with the frame and round edges inward for yuv420p.
+  const crops = Array.from(boxes, box => {
     if (!Array.isArray(box) || !box.every(Number.isFinite)) return null;
     const x = up(Math.max(0, box[0])), y = up(Math.max(0, box[1]));
     const w = down(Math.min(width, box[0] + box[2]) - x), h = down(Math.min(height, box[1] + box[3]) - y);
     return w >= 64 && h >= 64 ? { x, y, w, h } : null;
   });
-  if (crops.includes(null)) return null;
-  const scale = Math.min(...crops.flatMap(c => [720 / c.w, 640 / c.h]));
+  if (!crops.length || crops.includes(null)) return null;
   const rgb = String(layout.bg).match(/\d+/g);
   const color = rgb?.length >= 3 ? '0x' + rgb.slice(0, 3).map(n => Number(n).toString(16).padStart(2, '0')).join('') : 'black';
-  const half = (c, i) => `[v${i}]crop=${c.w}:${c.h}:${c.x}:${c.y},scale=${even(c.w * scale)}:${even(c.h * scale)}:flags=bicubic,` +
-    `pad=720:640:(ow-iw)/2:(oh-ih)/2:color=${color}[half${i}]`;
-  return `[0:v]scale=${width}:${height}:flags=fast_bilinear,split=3[wide][v0][v1];[wide]format=yuv420p[h];` +
-    `${half(crops[0], 0)};${half(crops[1], 1)};[half0][half1]vstack,format=yuv420p[vert]`;
+  const inputs = crops.map((_, i) => `[v${i}]`).join('');
+  const split = `[0:v]scale=${width}:${height}:flags=fast_bilinear,split=${1 + crops.length}[wide]${inputs};[wide]format=yuv420p[h];`;
+  const cropScale = (c, i, w, h) => `[v${i}]crop=${c.w}:${c.h}:${c.x}:${c.y},scale=${w}:${h}:flags=bicubic,`;
+  if (!cards) {
+    // V1 uses one source scale and centers each column in its own 720x640 half.
+    const scale = Math.min(...crops.flatMap(c => [720 / c.w, 640 / c.h]));
+    const halves = crops.map((c, i) => cropScale(c, i, even(c.w * scale), even(c.h * scale)) +
+      `pad=720:640:(ow-iw)/2:(oh-ih)/2:color=${color}[half${i}];`);
+    return split + halves.join('') + '[half0][half1]vstack,format=yuv420p[vert]';
+  }
+
+  const gap = 12;
+  const available = 1280 - gap * (crops.length + 1);
+  if (available < 2 * crops.length) return null;
+  const fullHeights = crops.map(c => 720 * c.h / c.w);
+  const sum = values => values.reduce((a, b) => a + b, 0);
+  const fullHeight = sum(fullHeights);
+  let budget = Math.min(fullHeight, available);
+  let scale, heights;
+  while (true) {
+    scale = budget / fullHeight;
+    heights = fullHeights.map(h => Math.max(2, even(h * scale)));
+    // Rounding to even pixels can push a tightly packed stack over budget.
+    const overflow = sum(heights) - available;
+    if (overflow <= 0) break;
+    budget -= overflow;
+  }
+  const cardWidth = Math.max(2, even(720 * scale));
+  const rows = crops.map((c, i) => {
+    const h = heights[i];
+    const rowHeight = i === crops.length - 1 ? h : h + gap;
+    return cropScale(c, i, cardWidth, h) + `pad=720:${rowHeight}:(ow-iw)/2:0:color=${color}[card${i}];`;
+  });
+  const labels = crops.map((_, i) => `[card${i}]`).join('');
+  const stack = crops.length > 1 ? `vstack=inputs=${crops.length},` : '';
+  return split + rows.join('') + labels + stack + `pad=720:1280:0:(oh-ih)/2:color=${color},setsar=1,format=yuv420p[vert]`;
 }
 
 async function main() {
@@ -244,12 +291,11 @@ async function main() {
   // Measured from the live page, so a dashboard layout change moves the crops with it.
   let vertical = null;
   if (verticalOK) {
-    const { result: layout } = await cdp('Runtime.evaluate', { returnByValue: true, expression: `(() => {
-      const box = s => { const r = document.querySelector(s)?.getBoundingClientRect(); return r && [r.left, r.top, r.width, r.height]; };
-      return { top: box('.left-col'), bottom: box('.right-col'), bg: getComputedStyle(document.body).backgroundColor };
-    })()` });
+    const { result: layout } = await cdp('Runtime.evaluate', {
+      returnByValue: true, expression: `(${measureVerticalLayout.toString()})()`
+    });
     vertical = verticalFilter(layout.value, width, height);
-    if (!vertical) log('No vertical feed: could not measure .left-col / .right-col on the dashboard.');
+    if (!vertical) log('No vertical feed: could not fit the dashboard portrait cards or columns.');
   }
   await cdp('Page.startScreencast', { format: 'jpeg', quality: 85, maxWidth: width, maxHeight: height, everyNthFrame: 1 });
   // Seed static pages; CDP only emits frames when the compositor has an update.

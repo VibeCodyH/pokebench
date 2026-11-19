@@ -4,7 +4,8 @@
 <title>PokéBench v2 · Live</title>
 <!-- PokéBench v2 stream page (GBA games: FireRed). Fixed 1280x720 canvas, scaled to the window.
      The recorder measures .left-col and .right-col for the 9:16 feed (top = game + party, bottom = the rest),
-     so both class names stay. Red v1 keeps stream.html; serve_live serves this file for .gba ROMs. -->
+     so both class names stay as the fallback; the cards tagged data-portrait="1..3" are what it stacks instead
+     (recorder/record.sh). Red v1 keeps stream.html; serve_live serves this file for .gba ROMs. -->
 <style>
   :root{
     --ink:#15181d; --paper:#fbf6ec; --card:#fffdf7; --ember:#e8462f; --ember-deep:#b8321f; --flame:#ff9a3c;
@@ -170,7 +171,7 @@
 
   <div id="main">
     <div class="left-col">
-      <div class="card game-card">
+      <div class="card game-card" data-portrait="1">
         <div class="ribbon">
           <span class="where"><i class="pin"></i><b id="rLoc">—</b></span>
           <span class="battle" id="battle" hidden></span>
@@ -188,7 +189,7 @@
 
     <div class="right-area">
     <div class="right-col">
-      <div class="card thought-card">
+      <div class="card thought-card" data-portrait="2">
         <div class="avatar"><svg viewBox="0 0 32 48" aria-hidden="true"><use href="#art-trainer"/></svg><span class="fam" id="fam">MODEL</span></div>
         <div class="thought-main">
           <div class="thought-head"><span class="label" id="thinkHead">MODEL</span><span class="tturn" id="tTurn" hidden></span><span class="tstate" id="tState"></span></div>
@@ -198,7 +199,7 @@
         </div>
       </div>
 
-      <div class="card route-card">
+      <div class="card route-card" data-portrait="3">
         <div class="route-head"><span class="label">ROUTE</span><span class="stops" id="stops">0 / 12 stops</span><span class="goal">GOAL · <em id="goalName">MISTY</em> · <span id="goalBadge">CASCADE BADGE</span></span></div>
         <div class="turnline"><span class="big"><span id="turn">0</span><em> / <span class="bud">1000</span> turns</em></span><div class="bar"><i id="budgetBar" style="width:0%"></i></div><span class="vsrec none" id="vsrec">NO RECORD</span></div>
         <div id="ladder"></div>
