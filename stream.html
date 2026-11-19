@@ -141,7 +141,7 @@
   <div id="main">
     <div class="left-col">
       <div class="gb-card">
-        <div class="card-ribbon"><span>NOW PLAYING · POKÉMON RED</span><span class="ribbon-meta"><b id="rLoc">—</b><span class="sep"> · </span><span id="rPos">—</span><span class="sep"> · </span>$<span id="rMoney">—</span><span class="sep"> · </span>dex <span id="rDex">0</span></span></div>
+        <div class="card-ribbon"><span id="nowPlaying">NOW PLAYING · POKÉMON RED</span><span class="ribbon-meta"><b id="rLoc">—</b><span class="sep"> · </span><span id="rPos">—</span><span class="sep"> · </span>$<span id="rMoney">—</span><span class="sep"> · </span>dex <span id="rDex">0</span></span></div>
         <div id="screen-wrap"><img id="screen" alt="game"></div>
         <span id="rCell" hidden>—</span>
       </div>
@@ -250,9 +250,9 @@ function applyFamily(modelId){
   ['primary','light','shirt','dark'].forEach(k=>{ if(f[k]) el.style.setProperty('--sp-'+k,f[k]); else el.style.removeProperty('--sp-'+k); });
   $('spriteName').textContent=f.name; $('thinkHead').textContent=f.name+' IS THINKING';
 }
-const RUNG_SHORT={left_house:'House',route_1:'Route 1',got_starter:'Starter',viridian_city:'Viridian',got_parcel:'Parcel',got_pokedex:'Pokédex',viridian_forest:'Forest',pewter_city:'Pewter',pewter_gym:'Gym',beat_brock:'Brock'};
+const RUNG_SHORT={mt_moon:'Mt. Moon',cerulean_city:'Cerulean',beat_misty:'Misty',left_house:'House',route_1:'Route 1',got_starter:'Starter',viridian_city:'Viridian',got_parcel:'Parcel',got_pokedex:'Pokédex',viridian_forest:'Forest',pewter_city:'Pewter',pewter_gym:'Gym',beat_brock:'Brock'};
 let ladder=[], hit={}, lastModel='', lastGameId='';
-function renderLadder(){
+function renderLadder(){ $('ladder').style.gridTemplateColumns=`repeat(${(ladder||[]).length||10},1fr)`;
   if(!ladder.length) return;
   let nextSeen=false;
   $('ladder').innerHTML=ladder.map(r=>{
@@ -300,7 +300,7 @@ async function pollMeta(){
       $('log').innerHTML=''; _lastLogText=''; caught=0;
       setThought(''); setInputs(''); sesAnchor=Date.now(); stallS=0;
     }
-    if(rm&&rm.model){ const ctxTxt = rm.ctx ? ` · ${Math.round(rm.ctx/1024)}K ctx` : ''; $('tagline').textContent=`${rm.route==='api'?'API':'LOCAL'} LLM · POKÉMON RED`; $('model').textContent=`${rm.display_name||rm.model} · ${rm.route||'local'}${ctxTxt}`; if(rm.model!==lastModel){ lastModel=rm.model; applyFamily(rm.model); } }
+    if(rm&&rm.model){ const ctxTxt = rm.ctx ? ` · ${Math.round(rm.ctx/1024)}K ctx` : ''; const game = rm.game==='firered' ? 'POKÉMON FIRERED' : 'POKÉMON RED'; $('tagline').textContent=`${rm.route==='api'?'API':'LOCAL'} LLM · ${game}`; $('nowPlaying').textContent=`NOW PLAYING · ${game}`; $('model').textContent=`${rm.display_name||rm.model} · ${rm.route||'local'}${ctxTxt}`; if(rm.model!==lastModel){ lastModel=rm.model; applyFamily(rm.model); } }
     const p=s.player||{}, map=s.map||{}, pos=p.position||{}, fl=s.flags||{};
     $('rLoc').textContent=map.map_name||'—';
     $('rCell').textContent=(s.collision&&s.collision.player_cell)||'E5';

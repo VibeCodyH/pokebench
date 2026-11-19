@@ -733,7 +733,10 @@ async def get_run_meta():
 
 @S.app.get("/milestones")
 async def get_milestones():
-    return {"ladder": [{"key": k, "label": l} for k, l, _ in _LADDER], "hit": _milestones,
+    ladder = _LADDER
+    if _GBA:
+        from frlg_milestones import MILESTONES as ladder
+    return {"ladder": [{"key": k, "label": l} for k, l, _ in ladder], "hit": _milestones,
             "epoch": _game_epoch}
 
 

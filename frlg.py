@@ -118,6 +118,28 @@ def _read_map_info(self):
     return {"map_id": f"{group}.{num}", "map_name": f"Map {group}.{num}"}
 
 
+_FLAGS = 0x0EE0            # SaveBlock1.flags (include/global.h)
+_KEY_ITEMS, _N_KEY_ITEMS = 0x03B8, 30   # SaveBlock1.bagPocket_KeyItems: {u16 itemId, u16 quantity}; the id is not encrypted
+_SYS_FLAGS = 0x800         # include/constants/flags.h
+_BADGES = ["Boulder", "Cascade", "Thunder", "Rainbow", "Soul", "Marsh", "Volcano", "Earth"]  # FLAG_BADGE01_GET.. = SYS+0x20..
+_FLAG_POKEMON_GET, _FLAG_POKEDEX_GET = _SYS_FLAGS + 0x28, _SYS_FLAGS + 0x29
+_ITEM_OAKS_PARCEL = 349
+
+
+def _read_flags(self):
+    p = _sb1(self)
+    if p is None:
+        return {}
+
+    def flag(n: int) -> bool:
+        return bool(self.emu.read_u8(p + _FLAGS + n // 8) >> (n % 8) & 1)
+
+    key_items = [self.emu.read_u16(p + _KEY_ITEMS + 4 * i) for i in range(_N_KEY_ITEMS)]
+    return {"badges": [name for i, name in enumerate(_BADGES) if flag(_SYS_FLAGS + 0x20 + i)],
+            "has_pokemon": flag(_FLAG_POKEMON_GET), "has_pokedex": flag(_FLAG_POKEDEX_GET),
+            "has_oaks_parcel": _ITEM_OAKS_PARCEL in key_items}
+
+
 def map_loaded(emu) -> bool:
     """True once the player is on a real map: SaveBlock1 is placed and the map is not 0.0 (title/intro)."""
     p = emu.read_u32(SB1_PTR)
@@ -136,4 +158,4 @@ def install() -> None:
     R.read_bag = lambda self: []
     R.read_battle = lambda self: {"in_battle": False, "type": "unknown"}
     R.read_dialog = lambda self: {"active": False}
-    R.read_flags = lambda self: {}
+    R.read_flags = _read_flags

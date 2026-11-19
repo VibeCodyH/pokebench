@@ -18,6 +18,7 @@ import requests
 
 from categories import RVB_SCHEMA, rvb_history_entry
 from run_benchmark import load_model, make_provider
+from frlg_milestones import Tracker
 
 PROMPT_VERSION = "frlg-rvb1"   # draft v2 prompt; not admitted to any board
 BUTTONS = ["up", "down", "left", "right", "a", "b", "l", "r", "start", "select"]
@@ -72,7 +73,10 @@ def main():
     requests.post(f"{a.server}/run_meta", json={
         "model": model["api_model_id"], "display_name": name, "think": model["think"], "ctx": model.get("num_ctx") or 0,
         "route": "local" if model["provider"] == "ollama" else "api", "prompt_version": PROMPT_VERSION, "category": "rvb",
+        "game": "firered",
     }, timeout=10)
+    epoch = requests.get(f"{a.server}/milestones", timeout=10).json().get("epoch")
+    tracker = Tracker()
 
     notes, recent, log = "", [], open(out / "log.jsonl", "a")
     tokens = {"prompt": 0, "completion": 0}
@@ -111,9 +115,18 @@ def main():
         rec = {"turn": turn, "secs": round(secs, 1), "thought": thought, "actions": acts,
                "key_moment": plan.get("key_moment"), "map": after.get("map_id"), "pos": after.get("pos"), "tokens": tok,
                "errors": errs, "asked": asked if asked != acts else None, "dropped": dropped or None}
+        for key, label in tracker.update(res.get("state_after") or {}, turn) if res else []:
+            rec.setdefault("milestones", []).append(key)
+            requests.post(f"{a.server}/milestones", json={"key": key, "label": label, "turn": turn, "epoch": epoch}, timeout=10)
+            event(a.server, "key_moment", description=f"Milestone: {label}", category="milestone")
+            print(f"🏁 MILESTONE: {label} (turn {turn})", flush=True)
         log.write(json.dumps(rec) + "\n"); log.flush()
+        if tracker.done():
+            print(f"🏆 Misty beaten at turn {turn}, ending run.", flush=True)
+            break
         print(f"=== turn {turn} | map {rec['map']} pos {rec['pos']} | model {secs:.0f}s ===\n💭 {thought}\n  ▶ {' '.join(acts)}", flush=True)
-    print(f"done: {a.turns} turns, tokens {tokens}", flush=True)
+    idx, key, label = tracker.furthest()
+    print(f"done: furthest {label} (idx {idx}) | milestones {tracker.first_turn} | tokens {tokens}", flush=True)
 
 
 if __name__ == "__main__":
