@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PokéBench v2 · Live</title>
+<!-- PokéBench v2 stream page (GBA games: FireRed). Fixed 1280x720 canvas, scaled to the window.
+     The recorder measures .left-col and .right-col for the 9:16 feed (top = game + party, bottom = the rest),
+     so both class names stay. Red v1 keeps stream.html; serve_live serves this file for .gba ROMs. -->
+<style>
+  :root{
+    --ink:#15181d; --paper:#fbf6ec; --card:#fffdf7; --ember:#e8462f; --ember-deep:#b8321f; --flame:#ff9a3c;
+    --gold:#ffcc4d; --leaf:#3fa063; --muted:#6b675e; --line:#ddd4c2; --screen-bg:#1a1d22;
+    --mono:ui-monospace,"Cascadia Code","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+    --sans:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--paper)}
+  body{color:var(--ink);font:14px/1.5 var(--sans)}
+  [hidden]{display:none !important}
+  #app{width:1280px;height:720px;overflow:hidden;background:var(--paper);position:absolute;left:0;top:0;transform-origin:top left;display:grid;grid-template-rows:48px 1fr 28px}
+
+  /* ---------- masthead (48) ---------- */
+  #masthead{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:18px;padding:0 24px;border-bottom:3px solid var(--ink)}
+  .brand{display:flex;align-items:baseline;gap:10px}
+  .wordmark{font:950 26px/1 var(--mono);letter-spacing:-1.4px}
+  .wordmark span{color:var(--ember)}
+  .ver{font:900 11px/1 var(--mono);background:var(--ember);color:#fff;padding:4px 6px;border:2px solid var(--ink);border-radius:5px;transform:translateY(-3px)}
+  .game{font:800 11px/1 var(--mono);letter-spacing:.1em;color:var(--muted)}
+  .model{justify-self:center;display:flex;align-items:center;gap:10px;background:var(--ink);color:var(--paper);padding:6px 14px 6px 8px;border-radius:7px;box-shadow:3px 3px 0 #15181d33;font:800 13px/1 var(--mono);letter-spacing:.02em;max-width:520px}
+  .model .sw{width:18px;height:18px;border-radius:4px;background:var(--fam,#4285f4);border:2px solid var(--paper);flex:none}
+  .model .meta{color:#b9b3a6;font-weight:700;font-size:11px;white-space:nowrap}
+  .model .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mast-right{display:flex;align-items:center;gap:12px;font:800 12px/1 var(--mono)}
+  .clock{display:flex;align-items:center;gap:6px;color:var(--muted);letter-spacing:.06em}
+  .clock b{color:var(--ink);font-size:15px;letter-spacing:0}
+  .live{display:flex;align-items:center;gap:6px;color:var(--muted);letter-spacing:.08em}
+  .dot{width:10px;height:10px;border-radius:99px;background:#a9a39a;border:2px solid var(--ink)}
+  .dot.on{background:var(--ember);animation:pulse 1.8s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 #e8462f80}70%{box-shadow:0 0 0 8px #e8462f00}100%{box-shadow:0 0 0 0 #e8462f00}}
+
+  /* ---------- main (644): game card 524 + 10 + party 84 + padding 10/8 ---------- */
+  #main{display:grid;grid-template-columns:732px 1fr;gap:20px;padding:10px 22px 8px;min-height:0}
+  .card{background:var(--card);border:3px solid var(--ink);border-radius:10px;box-shadow:5px 5px 0 var(--ink)}
+  .label{font:900 11px/1 var(--mono);letter-spacing:.12em;color:var(--muted)}
+
+  /* left: game + party */
+  .left-col{display:grid;grid-template-rows:524px 1fr;gap:10px;min-height:0}
+  .game-card{overflow:hidden}
+  .ribbon{height:34px;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--ink);color:var(--paper);font:800 13px/1 var(--mono)}
+  .ribbon .where{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+  .ribbon .pin{width:10px;height:10px;background:var(--flame);border-radius:2px;transform:rotate(45deg);flex:none}
+  .ribbon .where b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.02em}
+  .ribbon .stat{display:flex;align-items:center;gap:5px;color:#c9c2b4;white-space:nowrap;font-size:12px}
+  .ribbon .stat b{color:var(--paper);font-size:13px}
+  .ribbon .battle{background:var(--ember);color:#fff;border:2px solid var(--paper);border-radius:6px;padding:3px 8px;font-size:12px;letter-spacing:.04em;white-space:nowrap}
+  .ribbon .turnchip{background:var(--paper);color:var(--ink);border-radius:6px;padding:4px 8px;font-size:13px;white-space:nowrap}
+  .ribbon .turnchip em{font-style:normal;color:var(--muted);font-size:11px}
+  #screen-wrap{width:726px;height:484px;background:var(--screen-bg);display:grid;place-items:center;line-height:0;position:relative}
+  #standby{position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:12px;color:#d9d2c3;font:900 16px/1.2 var(--mono);letter-spacing:.12em;background:radial-gradient(circle at 50% 45%,#2a2f37,#15181d)}
+  #standby small{font:700 12px/1 var(--mono);letter-spacing:.06em;color:#9b958a}
+  #screen{width:720px;height:480px;image-rendering:pixelated;image-rendering:crisp-edges;display:block}
+
+  .party-card{padding:9px 10px 9px 14px;display:grid;grid-template-columns:58px 1fr;gap:10px;align-items:center}
+  .party-head{display:flex;flex-direction:column;gap:6px}
+  .party-head .count{font:800 11px/1 var(--mono);color:var(--muted)}
+  #party{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+  .mon{border:2px solid var(--ink);border-radius:8px;padding:6px 8px 7px;min-width:0;background:var(--card);display:grid;gap:4px}
+  .mon .top{display:flex;align-items:baseline;justify-content:space-between;gap:4px;min-width:0}
+  .mon .nm{font:800 13px/1.15 var(--sans);letter-spacing:-.1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+  .mon .lv{font:900 11px/1 var(--mono);color:var(--ember-deep)}
+  .mon .bar{height:7px;border-radius:99px;background:#ece5d6;border:1.5px solid var(--ink);overflow:hidden}
+  .mon .bar i{display:block;height:100%}
+  .mon .hp{font:800 11px/1 var(--mono);color:#4a463f;display:flex;justify-content:space-between}
+  .mon .hp .st{color:var(--ember-deep);font-weight:900}
+  .mon.empty{border:2px dashed #d8cfbd;background:transparent;min-height:56px}
+  .mon.fainted{opacity:.55}
+  #party .none{grid-column:1/-1;border:2px dashed #d8cfbd;border-radius:8px;height:56px;display:flex;align-items:center;padding:0 16px;font:700 14px/1 var(--sans);color:var(--muted)}
+
+  /* right: thought, route, log */
+  .right-area{display:grid;grid-template-rows:auto 1fr;gap:10px;min-height:0}
+  .right-col{display:grid;grid-template-rows:auto auto;gap:10px;min-height:0}
+  .thought-card{padding:14px 16px 14px;display:grid;grid-template-columns:52px 1fr;gap:14px;height:252px;overflow:hidden}
+  .avatar{display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:2px}
+  .avatar svg{width:42px;height:63px;shape-rendering:crispEdges}
+  .avatar .fam{font:900 9px/1 var(--mono);letter-spacing:.08em;color:var(--muted)}
+  .thought-main{min-width:0;min-height:0;height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:8px}
+  .thought-head{display:flex;align-items:center;gap:8px;white-space:nowrap}
+  .thought-head .tturn{font:900 11px/1 var(--mono);background:var(--ink);color:var(--paper);padding:4px 6px;border-radius:4px}
+  .tstate{font:800 11px/1 var(--mono);color:var(--muted);letter-spacing:.04em;white-space:nowrap;margin-left:auto;align-self:center}
+  .tstate.busy{color:var(--ember-deep)}
+  .actrow{display:flex;align-items:center;gap:10px;min-width:0}
+  #thought{font:500 20px/1.32 var(--sans);overflow:hidden;min-height:0}
+  #thought.long{-webkit-mask-image:linear-gradient(#000 80%,transparent);mask-image:linear-gradient(#000 80%,transparent)}
+  #thought.waiting{color:var(--muted);font-style:italic}
+  #inputs{display:flex;flex-wrap:wrap;gap:6px;min-height:28px}
+  #inputs .chip{display:inline-flex;align-items:center;height:28px;padding:0 10px;border:2px solid var(--ink);border-radius:7px;background:var(--paper);font:900 13px/1 var(--mono);box-shadow:2px 2px 0 var(--ink);white-space:nowrap}
+  #inputs .chip.macro{background:var(--gold)}
+  #inputs .chip .x{margin-left:5px;font-size:11px;color:var(--ember-deep)}
+  #inputs .empty{font:700 12px/28px var(--mono);color:var(--muted)}
+
+  .route-card{padding:12px 14px 12px}
+  .route-head{display:flex;align-items:center;gap:10px}
+  .route-head .stops{font:900 12px/1 var(--mono);color:var(--ink)}
+  .goal{margin-left:auto;font:900 12px/1 var(--mono);letter-spacing:.06em;background:var(--ink);color:var(--paper);padding:6px 9px;border-radius:5px}
+  .goal em{font-style:normal;color:var(--gold)}
+  .turnline{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:12px;margin:10px 0 10px}
+  .turnline .big{font:950 22px/1 var(--mono);letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+  .turnline .big em{font-style:normal;color:var(--muted);font-size:14px;font-weight:800;letter-spacing:0}
+  .turnline .bar{height:12px;border:2px solid var(--ink);border-radius:99px;background:#efe8d9;overflow:hidden}
+  .turnline .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--flame),var(--ember))}
+  #ladder{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:column;grid-template-rows:repeat(6,auto);gap:3px 12px}
+  .stop{display:grid;grid-template-columns:20px 1fr auto;align-items:center;gap:8px;height:27px;padding:0 6px;border-radius:6px;font:700 15px/1 var(--sans);color:#9c968a}
+  .stop .mk{width:16px;height:16px;border-radius:99px;border:2px solid #c9c0ad;justify-self:center}
+  .stop .t{font:800 13px/1 var(--mono);color:#b4ad9f;font-variant-numeric:tabular-nums}
+  .stop.hit{color:var(--ink)}
+  .stop.hit .mk{background:var(--leaf);border-color:var(--ink)}
+  .stop.hit .t{color:var(--ink)}
+  .stop.next{color:var(--ink);font-weight:900;background:#fde4dc;box-shadow:inset 0 0 0 2px #f2b3a5}
+  .stop.next .mk{border-color:var(--ember);background:#fff;box-shadow:0 0 0 3px #e8462f33}
+  .stop.next .t{color:var(--ember-deep)}
+  .stop.gym .mk{border-radius:4px}
+  .stop.goal-stop.next .mk,.stop.goal-stop .mk{border-radius:4px}
+
+
+  .log-card{padding:10px 14px 8px;min-height:0;display:grid;grid-template-rows:auto 1fr}
+  #log{min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:5px;margin-top:8px}
+  #log .row{font:600 13px/1.3 var(--sans);display:flex;gap:8px;align-items:baseline;flex:none;min-width:0}
+  #log .row .tt:empty{display:none}
+  #log .row .tt{flex:none;min-width:38px}
+  #log .row .tt{font:900 11px/1 var(--mono);color:var(--muted);font-variant-numeric:tabular-nums}
+  #log .row .tx{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  #log .row.moment .tx{font-weight:900}
+  #log .row.moment .tt{color:var(--ember-deep)}
+  #log .row.moment .tx::before{content:"★ ";color:var(--ember)}
+  #log .row:nth-child(n+2){opacity:.62}
+  #log .none{font:700 13px/1.3 var(--sans);color:var(--muted);font-style:italic}
+
+  /* ---------- footer (28) ---------- */
+  #foot{border-top:3px solid var(--ink);background:var(--ink);color:#b9b3a6;display:flex;align-items:center;justify-content:space-between;padding:0 24px;font:800 10px/1 var(--mono);letter-spacing:.08em}
+  #foot b{color:var(--paper)}
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+  <symbol id="art-trainer" viewBox="0 0 32 48"><path d="M5 41h25v5H5z" fill="#15181d44"/><path d="M8 4h16v4h5v9H4V9h4z" fill="var(--sp-primary,#e8462f)"/><path d="M9 5h11v4H9z" fill="var(--sp-light,#ffd2a0)"/><path d="M9 17h17v12H9z" fill="#edc18e"/><path d="M7 18h6v9H7z" fill="#334b47"/><path d="M7 29h18v11H7z" fill="var(--sp-shirt,#d7d9b4)"/><path d="M5 30h6v9H5zM23 30h5v9h-5z" fill="var(--sp-primary,#de795b)"/><path d="M9 40h6v6H9zM20 40h6v6h-6z" fill="var(--sp-dark,#243e50)"/></symbol>
+</defs></svg>
+
+<div id="app">
+  <header id="masthead">
+    <div class="brand"><span class="wordmark">Pok<span>é</span>Bench</span><span class="ver">v2</span><span class="game" id="game">POKÉMON FIRERED</span></div>
+    <div class="model" id="modelBox"><span class="sw"></span><span class="nm" id="model">—</span><span class="meta" id="modelMeta"></span></div>
+    <div class="mast-right">
+      <span class="clock">RUN TIME <b id="session">0:00:00</b></span>
+      <span class="live"><i class="dot" id="dot"></i><span id="status">CONNECTING</span></span>
+    </div>
+  </header>
+
+  <div id="main">
+    <div class="left-col">
+      <div class="card game-card">
+        <div class="ribbon">
+          <span class="where"><i class="pin"></i><b id="rLoc">—</b></span>
+          <span class="battle" id="battle" hidden></span>
+          <span class="turnchip">TURN <b id="rTurn">0</b> <em>/ <span class="bud">1000</span></em></span>
+          <span class="stat">₽<b id="rMoney">—</b></span>
+          <span class="stat">DEX <b id="rDex">0</b></span>
+        </div>
+        <div id="screen-wrap"><img id="screen" alt="game screen"><div id="standby">WAITING FOR TURN 1<small>the game appears here as soon as the run starts</small></div></div>
+      </div>
+      <div class="card party-card">
+        <div class="party-head"><span class="label">PARTY</span><span class="count" id="partyCount">0 / 6</span></div>
+        <div id="party"></div>
+      </div>
+    </div>
+
+    <div class="right-area">
+    <div class="right-col">
+      <div class="card thought-card">
+        <div class="avatar"><svg viewBox="0 0 32 48" aria-hidden="true"><use href="#art-trainer"/></svg><span class="fam" id="fam">MODEL</span></div>
+        <div class="thought-main">
+          <div class="thought-head"><span class="label" id="thinkHead">MODEL</span><span class="tturn" id="tTurn" hidden></span><span class="tstate" id="tState"></span></div>
+          <div id="thought" class="waiting">Waiting for turn 1…</div>
+          <div id="inputs"><span class="empty">no buttons yet</span></div>
+        </div>
+      </div>
+
+      <div class="card route-card">
+        <div class="route-head"><span class="label">ROUTE</span><span class="stops" id="stops">0 / 12 stops</span><span class="goal">GOAL · <em id="goalName">MISTY</em> · <span id="goalBadge">CASCADE BADGE</span></span></div>
+        <div class="turnline"><span class="big"><span id="turn">0</span><em> / <span class="bud">1000</span> turns</em></span><div class="bar"><i id="budgetBar" style="width:0%"></i></div></div>
+        <div id="ladder"></div>
+      </div>
+    </div>
+
+      <div class="card log-card">
+        <span class="label">FIELD LOG</span>
+        <div id="log"><div class="none">Nothing yet. Milestones and earlier thoughts land here.</div></div>
+      </div>
+    </div>
+  </div>
+
+  <footer id="foot"><span>Not affiliated with Nintendo / Game Freak / The Pokémon Company</span><span><b>pokebench.tv</b> · AI models play Pokémon, scored on turns</span></footer>
+</div>
+
+<script>
+const $=id=>document.getElementById(id), screenEl=$('screen');
+const BADGES=["Boulder","Cascade","Thunder","Rainbow","Soul","Marsh","Volcano","Earth"];
+const SHORT={left_house:'Left home',got_starter:'Starter',route_1:'Route 1',viridian_city:'Viridian City',got_parcel:"Oak's Parcel",got_pokedex:'Pokédex',viridian_forest:'Viridian Forest',pewter_city:'Pewter City',beat_brock:'Brock',mt_moon:'Mt. Moon',cerulean_city:'Cerulean City',beat_misty:'Misty',pewter_gym:'Pewter Gym'};
+const GYMS=new Set(['beat_brock','beat_misty']);
+const INPUT_MAP={walk_up:"▲",walk_down:"▼",walk_left:"◀",walk_right:"▶",press_a:"A",press_b:"B",press_start:"START",press_select:"SELECT",a_until_dialog_end:"A ×…",wait_60:"WAIT",hold_a_30:"HOLD A",up:"▲",down:"▼",left:"◀",right:"▶",a:"A",b:"B",l:"L",r:"R",start:"START",select:"SELECT"};
+let ladder=[], hit={}, lastModel='', lastGameId='', caught=0, lastLog='', budget=1000, sesAnchor=Date.now(), stallS=0;
+let curTurn=0, thoughtTurn=null, lastThought='', decidedAt=0, FREEZE=false, replaying=false;
+const esc=s=>(s??'').toString().replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function show(b64){ if(typeof b64==='string'&&b64.length){ screenEl.src='data:image/png;base64,'+b64.replace(/^data:image\/png;base64,/,''); $('standby').hidden=true; } }
+// The field log holds what already happened: milestones and the model's EARLIER thoughts (the current one is in the card above).
+function logRow(txt,moment,turn){
+  const t=(txt||'').toString().trim(); if(!t||t===lastLog) return; lastLog=t;
+  const l=$('log'); l.querySelector('.none')?.remove();
+  const d=document.createElement('div'); d.className='row'+(moment?' moment':'');
+  d.innerHTML=`<span class="tt">${turn!=null?'T'+esc(turn):''}</span><span class="tx">${esc(t)}</span>`;
+  l.prepend(d); while(l.children.length>2) l.lastChild.remove();
+}
+function setThought(text,turn){
+  if(lastThought) logRow(lastThought,false,thoughtTurn);   // the previous turn's thought moves down into the log
+  lastThought=text||''; thoughtTurn=turn??(replaying?null:curTurn+1);
+  const el=$('thought'); el.textContent=lastThought||'Waiting for turn 1…'; el.classList.toggle('waiting',!lastThought); fitThought();
+  $('tTurn').hidden=!lastThought||thoughtTurn==null; $('tTurn').textContent='TURN '+thoughtTurn;
+  $('tState').textContent='choosing buttons'; $('tState').classList.add('busy'); decidedAt=0;
+}
+// The whole thought always shows: start at 20px and step down to 14px until it fits the card.
+function fitThought(){ const el=$('thought'); let fits=false; for(let px=20;px>=14;px--){ el.style.fontSize=px+'px'; if(el.scrollHeight<=el.clientHeight+1){ fits=true; break; } } el.classList.toggle('long',!fits); }
+function resetView(){
+  $('log').innerHTML='<div class="none">Nothing yet. Milestones and earlier thoughts land here.</div>'; lastLog=''; lastThought=''; thoughtTurn=null; decidedAt=0;
+  $('thought').textContent='Waiting for turn 1…'; $('thought').classList.add('waiting'); $('tTurn').hidden=true; $('tState').textContent=''; fitThought();
+  setInputs(''); hit={}; renderLadder(); renderParty([]); setTurn(0); $('battle').hidden=true;
+  $('rLoc').textContent='Awaiting game feed'; $('rMoney').textContent='—'; $('rDex').textContent='0';
+}
+function setTurn(n){ curTurn=n; $('turn').textContent=n; $('rTurn').textContent=n; $('budgetBar').style.width=Math.min(100,100*n/budget)+'%'; }
+function setInputs(str){
+  const acts=(str||'').split(/\s+/).filter(Boolean).filter(a=>a!=='(no'&&a!=='presses)');
+  const runs=[]; for(const a of acts){ const r=runs[runs.length-1]; if(r&&r.a===a) r.n++; else runs.push({a,n:1}); }  // ▲ ▲ ▲ ▲ -> ▲ ×4, order kept
+  $('inputs').innerHTML=runs.length?runs.map(r=>`<span class="chip${r.a==='a_until_dialog_end'?' macro':''}" title="${esc(r.a)}">${esc(INPUT_MAP[r.a]||r.a)}${r.n>1?`<span class="x">×${r.n}</span>`:''}</span>`).join(''):'<span class="empty">'+(lastThought?'no buttons this turn':'no buttons yet')+'</span>';
+}
+function handle(m){
+  switch(m.type){
+    case 'screenshot': if(m.data&&m.data.image) show(m.data.image); break;
+    case 'milestone': if(m.key){ hit[m.key]=m.turn; renderLadder(); } break;
+    case 'reasoning': case 'thought': setThought(m.text,m.turn); break;
+    case 'decision': setInputs(m.text); decidedAt=replaying?0:Date.now(); $('tState').textContent='buttons sent'; $('tState').classList.remove('busy'); break;
+    case 'stall': if(!m.game||m.game===lastGameId) stallS=Math.max(stallS,+m.stall_s||0); break;
+    case 'key_moment': case 'moment': logRow((m.description||'').replace(/^Milestone:\s*/,''),true,m.turn??(replaying?null:curTurn||null)); break;
+    case 'replay': replaying=true; (m.events||[]).slice(-12).forEach(handle); replaying=false; break;
+  }
+}
+const FAMILIES=[
+  {m:/claude|anthropic/i,name:'CLAUDE',primary:'#d97757',light:'#f3d7c3',shirt:'#f8f1e8',dark:'#3a2a22'},
+  {m:/gpt|openai|^o[0-9]/i,name:'GPT',primary:'#10a37f',light:'#c6efe2',shirt:'#f1f5f3',dark:'#1a1a1a'},
+  {m:/gemini|gemma/i,name:'GEMINI',primary:'#4285f4',light:'#cfe0fc',shirt:'#fbbc05',dark:'#174ea6'},
+  {m:/grok|xai/i,name:'GROK',primary:'#1a1a1a',light:'#9a9a9a',shirt:'#e8e8e8',dark:'#000'},
+  {m:/llama|muse|meta/i,name:'META',primary:'#0866ff',light:'#c9dcff',shirt:'#eef3ff',dark:'#0a3d91'},
+  {m:/mistral|pixtral|ministral/i,name:'MISTRAL',primary:'#ff7000',light:'#ffd9b8',shirt:'#ffe5a3',dark:'#7a2e00'},
+  {m:/deepseek/i,name:'DEEPSEEK',primary:'#4d6bfe',light:'#d3dbff',shirt:'#eef0ff',dark:'#1f2f8a'},
+  {m:/glm|zhipu|z\.ai/i,name:'GLM',primary:'#3b5bdb',light:'#d0d8f7',shirt:'#eef1fb',dark:'#1c2d7a'},
+  {m:/kimi|moonshot/i,name:'KIMI',primary:'#111',light:'#8fd3ff',shirt:'#eaf6ff',dark:'#000'},
+  {m:/qwen|qwq|alibaba/i,name:'QWEN',primary:'#6f42c1',light:'#e0d3f7',shirt:'#f1ecfb',dark:'#3b1f75'},
+];
+function applyFamily(id){
+  const f=FAMILIES.find(x=>x.m.test(id||''))||{name:(id||'MODEL').split(/[:\/-]/)[0].toUpperCase().slice(0,10),primary:'#e8462f'};
+  const av=document.querySelector('.avatar');
+  ['primary','light','shirt','dark'].forEach(k=>{ if(f[k]) av.style.setProperty('--sp-'+k,f[k]); else av.style.removeProperty('--sp-'+k); });
+  $('modelBox').style.setProperty('--fam',f.primary||'#e8462f');
+  $('fam').textContent=f.name; $('thinkHead').textContent=f.name+' THINKS';
+}
+function renderLadder(){
+  if(!ladder.length) return;
+  let next=false;
+  $('ladder').innerHTML=ladder.map(r=>{
+    const t=hit[r.key]; let cls='stop'; if(GYMS.has(r.key)) cls+=' gym';
+    if(t!=null) cls+=' hit'; else if(!next){cls+=' next'; next=true;}
+    return `<div class="${cls}" title="${esc(r.label)}"><span class="mk"></span><span>${esc(SHORT[r.key]||r.label)}</span><span class="t">${t!=null?'T'+esc(t):(cls.includes('next')?'next':'')}</span></div>`;
+  }).join('');
+  const goal=ladder[ladder.length-1]; $('goalName').textContent=(SHORT[goal.key]||goal.label).toUpperCase();
+  const gb=(goal.label||'').match(/\(([^)]+)\)/); $('goalBadge').textContent=gb?gb[1].toUpperCase():''; $('goalBadge').previousSibling.textContent=gb?' · ':'';
+  $('stops').textContent=`${ladder.filter(r=>hit[r.key]!=null).length} / ${ladder.length} stops`;
+}
+
+function renderParty(party){
+  $('partyCount').textContent=`${party.length} / 6`;
+  if(!party.length){ $('party').innerHTML='<div class="none">No Pokémon yet. The starter comes from Professor Oak\'s lab.</div>'; return; }
+  let html='';
+  for(let i=0;i<6;i++){ const m=party[i];
+    if(!m){ html+='<div class="mon empty"></div>'; continue; }
+    const pct=m.max_hp?Math.max(0,Math.min(100,100*m.hp/m.max_hp)):0;
+    const col=pct<25?'#e8462f':pct<55?'#f2b33d':'#3fa063';
+    const st=(m.status&&m.status!=='OK'&&m.status!=='ok'&&m.status!=='none')?`<span class="st">${esc(m.status).toUpperCase().slice(0,3)}</span>`:'';
+    html+=`<div class="mon${m.hp===0?' fainted':''}"><div class="top"><span class="nm" title="${esc(m.nickname||m.species)}">${esc(m.nickname||m.species)}</span></div>
+      <div class="bar"><i style="width:${pct}%;background:${col}"></i></div><div class="hp"><span class="lv">Lv${esc(m.level)}</span>${st||`<span>${esc(m.hp)}/${esc(m.max_hp)}</span>`}</div></div>`;
+  }
+  $('party').innerHTML=html;
+}
+async function pollMeta(){
+  if(FREEZE) return;
+  try{
+    const [s,g,gl,ms,rm]=await Promise.all([
+      fetch('/state').then(r=>r.json()),
+      fetch('/games/current').then(r=>r.json()).catch(()=>({})),
+      fetch('/games').then(r=>r.json()).catch(()=>({games:[]})),
+      fetch('/milestones').then(r=>r.json()).catch(()=>null),
+      fetch('/run_meta').then(r=>r.json()).catch(()=>null)]);
+    const gid=(g&&g.active&&g.active.id)||'';
+    if(gid&&gid!==lastGameId){ lastGameId=gid; resetView(); stallS=0; seenEv=0; }  // seenEv=0: the polling fallback replays this game's backlog
+    if(rm&&rm.model){
+      $('model').textContent=rm.display_name||rm.model;
+      $('modelMeta').textContent=`${rm.route==='local'?'LOCAL':'API'}${rm.think?' · think '+rm.think:''}`;
+      $('game').textContent=rm.game==='red'?'POKÉMON RED':'POKÉMON FIRERED';
+      if(rm.model!==lastModel){ lastModel=rm.model; applyFamily(rm.model); }
+    }
+    const p=s.player||{}, map=s.map||{}, fl=s.flags||{}, bt=s.battle||{};
+    $('rLoc').textContent=map.map_name||'Title screen';
+    $('rMoney').textContent=p.money!=null?Number(p.money).toLocaleString('en-US'):'—';
+    $('rDex').textContent=fl.pokedex_owned??0;
+    const e=bt.enemy||{};
+    if(bt.in_battle){ $('battle').hidden=false; $('battle').textContent=`${bt.type==='trainer'?'TRAINER':'WILD'} · ${e.species?(e.species+' L'+(e.level??'?')):'BATTLE'}`; } else $('battle').hidden=true;
+    renderParty(s.party||[]);
+    if(ms&&ms.ladder){ ladder=ms.ladder; hit=ms.hit||{}; renderLadder(); }
+    const st=(g.active&&g.active.stats)||{};
+    stallS=Math.max(stallS,+st.stall_s||0);
+    setTurn(st.turns??0);
+    if(g.active&&g.active.id){ const gm=(gl.games||[]).find(x=>x.id===g.active.id); if(gm&&gm.created_at) sesAnchor=Date.parse(gm.created_at); }
+  }catch(_){}
+  setTimeout(pollMeta,2000);
+}
+let delay=1000, wsOpen=false, seenEv=0;
+function setLive(txt,on){ $('status').textContent=txt; $('dot').classList.toggle('on',!!on); }
+async function pollFrame(){ if(!wsOpen){ try{ const r=await (await fetch('/screenshot/base64?_t='+Date.now())).json(); show(r.image||r.data||r.base64||r.screenshot);}catch(_){} } setTimeout(pollFrame,120); }
+async function pollEvents(){ if(!wsOpen){ try{ const r=await (await fetch('/events/recent?n=20')).json(); replaying=seenEv===0; (r.events||[]).slice(seenEv).forEach(handle); replaying=false; seenEv=(r.events||[]).length;}catch(_){} } setTimeout(pollEvents,900); }
+function connect(){
+  let ws; try{ ws=new WebSocket((location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/ws'); }catch(_){ setTimeout(connect,delay); return; }
+  ws.onopen=()=>{ wsOpen=true; seenEv=0; setLive('LIVE',true); delay=1000; };
+  ws.onmessage=e=>{ try{handle(JSON.parse(e.data));}catch(_){} };
+  ws.onclose=()=>{ wsOpen=false; setLive('POLLING',true); setTimeout(connect,delay); delay=Math.min(delay*2,10000); };
+  ws.onerror=()=>{ try{ws.close();}catch(_){} };
+}
+setInterval(()=>{ if(decidedAt){ const w=Math.round((Date.now()-decidedAt)/1000); if(w>=4){ $('tState').textContent=`next move · thinking ${w}s`; $('tState').classList.add('busy'); } } },1000);
+setInterval(()=>{ let s=Math.max(0,Math.floor((Date.now()-sesAnchor)/1000-stallS)); const h=Math.floor(s/3600),m=Math.floor(s%3600/60); s%=60;
+  $('session').textContent=h+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0'); },1000);
+function fitCanvas(){ const a=$('app'), s=Math.min(innerWidth/1280,innerHeight/720); a.style.transform='scale('+s+')'; a.style.left=((innerWidth-1280*s)/2)+'px'; a.style.top=((innerHeight-720*s)/2)+'px'; }
+addEventListener('load',fitCanvas); addEventListener('resize',fitCanvas); fitCanvas();
+renderParty([]); setTurn(0); pollFrame(); pollEvents(); pollMeta(); connect();
+</script></body></html>

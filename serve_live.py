@@ -588,10 +588,24 @@ from fastapi.responses import FileResponse, StreamingResponse  # noqa: E402
 _STREAM_HTML = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stream.html")
 
 
+_STREAM_V2_HTML = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stream_v2.html")
+
+
 @S.app.get("/stream")
 async def stream_page():
-    """Fixed-size OBS-friendly view: canvas fed by the WebSocket frames + Qwen's narration."""
-    return FileResponse(_STREAM_HTML, media_type="text/html", headers={"Cache-Control": "no-store"})
+    """Fixed-size OBS-friendly view: canvas fed by the WebSocket frames + the model's narration.
+    GBA games (v2, FireRed) get the v2 layout; Red keeps the v1 page."""
+    return FileResponse(_STREAM_V2_HTML if _GBA else _STREAM_HTML, media_type="text/html",
+                        headers={"Cache-Control": "no-store"})
+
+
+@S.app.get("/stream/{version}")
+async def stream_page_version(version: str):
+    """Either layout on demand, for side-by-side checks."""
+    if version not in ("v1", "v2"):
+        raise HTTPException(404, "unknown layout")
+    return FileResponse(_STREAM_V2_HTML if version == "v2" else _STREAM_HTML, media_type="text/html",
+                        headers={"Cache-Control": "no-store"})
 
 
 @S.app.get("/audio/info")

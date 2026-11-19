@@ -266,7 +266,9 @@ async function main() {
   const wide = vertical ? "select=\\'v:0,a\\':" : '';
   let outputs = `[${wide}f=mp4:onfail=abort:movflags=+frag_keyframe+empty_moov+default_base_moof]${filename}`;
   // Use the FIFO muxer directly (one per RTMP target) to avoid tee's second-level option escaping.
-  const fifo = 'f=fifo:onfail=ignore:fifo_format=flv:queue_size=120:drop_pkts_on_overflow=1:attempt_recovery=1:recover_any_error=1:recovery_wait_time=5:restart_with_keyframe=1:format_opts=rw_timeout=5000000';
+  // queue_size 1800 (~20 s per output): 120 overflowed while the RTMP connections were still opening and dropped
+  // each target's first packets (all three logged "FIFO queue full" at start, 2026-11-08).
+  const fifo = 'f=fifo:onfail=ignore:fifo_format=flv:queue_size=1800:drop_pkts_on_overflow=1:attempt_recovery=1:recover_any_error=1:recovery_wait_time=5:restart_with_keyframe=1:format_opts=rw_timeout=5000000';
   for (const url of rtmpTargets) {
     outputs += `|[${wide}${fifo}]${url}`;
   }

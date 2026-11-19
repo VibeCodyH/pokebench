@@ -284,7 +284,7 @@ def record_milestones(server, tracker, state, turn, epoch=None):
     for key, label, _ in tracker.ladder:
         if key in tracker.first_turn and key not in before:
             print(f"🏁 MILESTONE: {label} (turn {turn})", flush=True)
-            event(server, "key_moment", description=f"Milestone: {label}", category="milestone")
+            event(server, "key_moment", description=f"Milestone: {label}", category="milestone", turn=turn)
             try:  # feed the dashboard JOURNEY tracker; summary.json is the scoring source of truth
                 requests.post(f"{server}/milestones",
                               json={"key": key, "label": label, "turn": turn, "epoch": epoch},
@@ -906,10 +906,10 @@ def run(model, provider, server, budget=1000, run_name="run", no_frames=False,
                            if isinstance(proposed, list) else []) or ["wait_60"]
             print(f"\n=== turn {turn} | {compact(state).splitlines()[0]} | model {elapsed:.0f}s ===", flush=True)
             print(f"💭 {thought}\n  ▶ {' '.join(actions) or '(no presses)'}", flush=True)
-            event(server, "reasoning", text=thought)
-            event(server, "decision", text=" ".join(actions) or "(no presses)")
+            event(server, "reasoning", text=thought, turn=turn)   # turn: the v2 page tags the field log with it
+            event(server, "decision", text=" ".join(actions) or "(no presses)", turn=turn)
             if plan.get("key_moment"):
-                event(server, "key_moment", description=str(plan["key_moment"])[:200], category="milestone")
+                event(server, "key_moment", description=str(plan["key_moment"])[:200], category="milestone", turn=turn)
             state_after = None
             steps = []
             start = end = pose_of(state)
