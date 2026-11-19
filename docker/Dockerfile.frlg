@@ -1,0 +1,17 @@
+# FireRed (GBA) variant of the pokebench server: the same app on top of the mGBA 0.10.5 Python build.
+# Base: firered-spike:0 (Debian trixie, Python 3.12, mGBA built with -DBUILD_PYTHON=ON + FFmpeg, pygba,
+# PYTHONPATH pointing at the bindings). Build from the repo root:
+#   docker build -f docker/Dockerfile.frlg -t pokebench-server:frlg .
+FROM firered-spike:0
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+COPY requirements.txt requirements-oauth.txt /tmp/
+RUN pip install --no-cache-dir --root-user-action=ignore -r /tmp/requirements.txt -r /tmp/requirements-oauth.txt
+WORKDIR /app
+COPY serve_live.py qwen_red.py milestones.py stream.html run_benchmark.py providers.py models.yaml \
+     categories.py chatgpt_provider.py chatgpt_auth.py frlg.py frlg_rvb.py /app/
+ARG GIT_SHA=""
+ENV POKEBENCH_GIT_SHA=$GIT_SHA
+ENV OLLAMA_HOST=http://localhost:11434
+EXPOSE 8765
+CMD ["python", "serve_live.py", "--rom", "/app/roms/firered.gba"]

@@ -59,6 +59,8 @@ def _read_battle_active(self):
 
 _red.RedBlueMemoryReader.read_battle = _read_battle_active
 
+_GBA = False  # set in main() for a .gba ROM (FireRed): skips every Red-RAM hook below, see frlg.py
+
 FRAMES_PER_TICK = 2          # 2 frames per 33 ms loop = real time
 TICK_PERIOD = 1 / 30
 
@@ -357,7 +359,8 @@ async def _settle_warp(stale: dict) -> dict:
 # through walk_* because upstream's two paths are the same press, and keeping one timing per
 # button is what makes the category auditable. TAB names pass through untouched.
 _RAW_BUTTONS = {"up": "walk_up", "down": "walk_down", "left": "walk_left", "right": "walk_right",
-                "a": "press_a", "b": "press_b", "start": "press_start", "select": "press_select"}
+                "a": "press_a", "b": "press_b", "start": "press_start", "select": "press_select",
+                "l": "press_l", "r": "press_r"}  # L/R exist on the GBA only; the Red emulator rejects them
 
 
 async def _execute_unlocked(action_str: str):
@@ -367,7 +370,8 @@ async def _execute_unlocked(action_str: str):
         _last_settle["busy_reason"] = res["settle"]  # the helper already settled its final traced snapshot
         return res
     res = await _orig_execute(_RAW_BUTTONS.get(a, action_str))
-    await _settle_after(a)
+    if not _GBA:  # the settle reads Red's busy flags and tilemap
+        await _settle_after(a)
     return res
 
 
@@ -387,6 +391,9 @@ def _map_loaded() -> bool:
     Red's House 2F (3,6) then (InitPlayerData), but no map header is loaded until the speech ends.
     Measured 2026-09-11 on a fresh boot: h/w stay 0 through the whole intro, become 4/4 one A press
     after wd732 bit 0 sets, and the player can move on the next press."""
+    if _GBA:
+        import frlg
+        return frlg.map_loaded(S._emulator)
     return S._emulator.read_range(_MAP_HEADER, 2) != b"\x00\x00"
 
 
@@ -404,7 +411,7 @@ def _pose() -> dict:
     pl = S._reader.read_player()  # {"position":{"y","x"}, "facing", ...}
     pos = pl.get("position") or {}
     return {"map_id": mi.get("map_id"), "map_name": mi.get("map_name"), "pos": [pos.get("x"), pos.get("y")], "facing": pl.get("facing"),
-            "ui": _ui_open(), "loaded": _map_loaded()}
+            "ui": False if _GBA else _ui_open(), "loaded": _map_loaded()}
 
 
 @S.app.middleware("http")
@@ -439,6 +446,8 @@ _audio_stats = {"captured_bytes": 0, "held_bytes": 0, "dropped_bytes": 0}  # pro
 
 
 def _audio_capture(emu) -> None:
+    if _GBA:  # mGBA audio is not captured yet; /audio.pcm stays 503 and the recorder encodes silence
+        return
     try:
         snd = emu._pyboy.sound
         if not _audio_info:
@@ -506,6 +515,9 @@ async def _ticker():
             async with _lock:
                 try:
                     await S._run_sync(emu.tick, FRAMES_PER_TICK)
+                    if _GBA:
+                        import frlg
+                        await S._run_sync(frlg.hold_fast_text, emu)
                 except Exception as e:  # never let the ticker die
                     print(f"[ticker] {e}")
         await asyncio.sleep(max(0.0, TICK_PERIOD - (time.time() - t0)))
@@ -592,9 +604,9 @@ async def traced_action(req: S.ActionRequest):
                     break
                 settle = _last_settle.get("busy_reason")  # "cleared" or "capped"; capped = the scene never settled
                 after = await S._run_sync(_pose)
-                if after.get("map_id") != before.get("map_id"):
+                if after.get("map_id") != before.get("map_id") and not _GBA:
                     after = await _settle_warp(after)
-                said = await S._run_sync(lambda: _box_lines() if _dialog_open() else "")
+                said = "" if _GBA else await S._run_sync(lambda: _box_lines() if _dialog_open() else "")
             step = {"action": a, "before": before, "after": after, "dialog": detail, "settle": settle}
             if said and not isinstance(detail, dict):
                 step["said"] = said  # the page a plain press left on screen (a_until carries its own transcript)
@@ -729,6 +741,15 @@ async def get_milestones():
 async def get_frame():
     """One consistent frame for the harness: state + screenshot + ascii."""
     S._ensure_emulator()
+    if _GBA:
+        async with _lock:
+            def _build_gba():
+                state = _state_dict()
+                b64 = base64.b64encode(S._get_screenshot_bytes()).decode("ascii")
+                return {"state": state, "screenshot_b64": b64, "ascii": None, "screen_text": "", "warps": [],
+                        "dialog_open": False, "menu_open": False, "map_loaded": _map_loaded(), "in_battle": False,
+                        "settle": "none"}
+            return await S._run_sync(_build_gba)
     async with _lock:
         # Test run 3 (2026-09-08): black or fading screenshots and pre-warp coordinates went to the model
         # (T121/T186/T189), and Oak's intercept ran while she was thinking so the prompt said Pallet but the
@@ -759,7 +780,12 @@ def main():
     ap.add_argument("--load-state", default=None)
     ap.add_argument("--data-dir", default="~/.pokemon-agent")
     a = ap.parse_args()
-    S.configure(S.GameConfig(rom_path=os.path.abspath(a.rom), game_type="red", port=a.port,
+    global _GBA
+    _GBA = a.rom.lower().endswith(".gba")
+    if _GBA:
+        import frlg
+        frlg.install()
+    S.configure(S.GameConfig(rom_path=os.path.abspath(a.rom), game_type="firered" if _GBA else "red", port=a.port,
                              data_dir=os.path.expanduser(a.data_dir), load_state=a.load_state))
     uvicorn.run(S.app, host="0.0.0.0", port=a.port, log_level="warning")
 
