@@ -599,6 +599,30 @@ async def stream_page():
                         headers={"Cache-Control": "no-store"})
 
 
+# Upstream's POST /event rebuilds each event from text/description/category only, so the turn tag and the
+# v2 intent headline that run_benchmark sends never reached the page (2026-11-20: Neon wrote an intent every
+# turn and the headline stayed empty). Replace the route with one that passes those two through as well.
+S.app.router.routes[:] = [r for r in S.app.router.routes
+                          if not (getattr(r, "path", None) == "/event" and "POST" in (getattr(r, "methods", None) or ()))]
+
+
+@S.app.post("/event")
+async def push_event(body: dict):
+    """Agent narration for the stream page: upstream's fields plus `intent` and `turn`."""
+    typ = body.get("type")
+    if not typ:
+        raise HTTPException(422, "type is required")
+    event = {"type": typ}
+    for k in ("text", "description", "category", "intent", "turn"):
+        if body.get(k) is not None:
+            event[k] = body[k]
+    if typ in ("key_moment", "moment") and body.get("description") \
+            and S._active_session is not None and S._session_mgr is not None:
+        S._session_mgr.add_milestone(S._active_session, body["description"], body.get("category") or "milestone")
+    await S.broadcast(event)
+    return {"success": True, "broadcast_to": len(S._ws_clients)}
+
+
 @S.app.get("/stream/{version}")
 async def stream_page_version(version: str):
     """Either layout on demand, for side-by-side checks."""

@@ -79,7 +79,7 @@
   /* right: thought, route, log */
   .right-area{display:grid;grid-template-rows:auto 1fr;gap:10px;min-height:0}
   .right-col{display:grid;grid-template-rows:auto auto;gap:10px;min-height:0}
-  .thought-card{padding:14px 16px 14px;display:grid;grid-template-columns:52px 1fr;gap:14px;height:252px;overflow:hidden}
+  .thought-card{padding:14px 16px 14px;display:grid;grid-template-columns:52px 1fr;gap:14px;height:248px;overflow:hidden}
   .avatar{display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:2px}
   .avatar svg{width:42px;height:63px;shape-rendering:crispEdges}
   .avatar .fam{font:900 9px/1 var(--mono);letter-spacing:.08em;color:var(--muted)}
@@ -100,22 +100,22 @@
   #inputs .chip .x{margin-left:5px;font-size:11px;color:var(--ember-deep)}
   #inputs .empty{font:700 12px/28px var(--mono);color:var(--muted)}
 
-  .route-card{padding:12px 14px 12px}
+  .route-card{padding:10px 14px 10px}
   .route-head{display:flex;align-items:center;gap:10px}
   .route-head .stops{font:900 12px/1 var(--mono);color:var(--ink)}
   .goal{margin-left:auto;font:900 12px/1 var(--mono);letter-spacing:.06em;background:var(--ink);color:var(--paper);padding:6px 9px;border-radius:5px}
   .goal em{font-style:normal;color:var(--gold)}
-  .turnline{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;margin:10px 0 10px}
+  .turnline{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;margin:7px 0 6px}
   .vsrec{font:900 13px/1 var(--mono);padding:5px 8px;border-radius:6px;border:2px solid var(--ink);white-space:nowrap}
   .vsrec.ahead{background:#d9f2df;color:#17643a}.vsrec.behind{background:#fde0d9;color:#a32b18}.vsrec.even,.vsrec.none{background:#f2ece0;color:#4a463f}
-  .recline{margin-top:8px;font:700 11.5px/1.2 var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .recline{margin-top:5px;font:700 11.5px/1.2 var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .recline b{color:var(--ink)}
   .turnline .big{font:950 22px/1 var(--mono);letter-spacing:-.5px;font-variant-numeric:tabular-nums}
   .turnline .big em{font-style:normal;color:var(--muted);font-size:14px;font-weight:800;letter-spacing:0}
   .turnline .bar{height:12px;border:2px solid var(--ink);border-radius:99px;background:#efe8d9;overflow:hidden}
   .turnline .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--flame),var(--ember))}
   #ladder{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:column;grid-template-rows:repeat(6,auto);gap:3px 12px}
-  .stop{display:grid;grid-template-columns:20px 1fr auto auto;align-items:center;gap:7px;height:27px;padding:0 6px;border-radius:6px;font:700 15px/1 var(--sans);color:#9c968a}
+  .stop{display:grid;grid-template-columns:20px 1fr auto auto;align-items:center;gap:7px;height:22px;padding:0 6px;border-radius:6px;font:700 15px/1 var(--sans);color:#9c968a}
   .stop .d{font:900 12px/1 var(--mono);padding:3px 5px;border-radius:5px;min-width:38px;text-align:center;font-variant-numeric:tabular-nums}
   .stop .d:empty{display:none}
   .d.ahead{background:#d9f2df;color:#17643a}
@@ -137,7 +137,7 @@
 
 
   .log-card{padding:10px 14px 8px;min-height:0;display:grid;grid-template-rows:auto 1fr}
-  #log{min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:5px;margin-top:8px}
+  #log{min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:5px;margin-top:5px}
   #log .row{font:600 13px/1.3 var(--sans);display:flex;gap:8px;align-items:baseline;flex:none;min-width:0}
   #log .row .tt:empty{display:none}
   #log .row .tt{flex:none;min-width:38px}
@@ -222,23 +222,24 @@ const $=id=>document.getElementById(id), screenEl=$('screen');
 const BADGES=["Boulder","Cascade","Thunder","Rainbow","Soul","Marsh","Volcano","Earth"];
 const SHORT={left_house:'Left home',got_starter:'Starter',route_1:'Route 1',viridian_city:'Viridian City',got_parcel:"Oak's Parcel",got_pokedex:'Pokédex',viridian_forest:'Viridian Forest',pewter_city:'Pewter City',beat_brock:'Brock',mt_moon:'Mt. Moon',cerulean_city:'Cerulean City',beat_misty:'Misty',pewter_gym:'Pewter Gym'};
 const GYMS=new Set(['beat_brock','beat_misty']);
-const INPUT_MAP={walk_up:"▲",walk_down:"▼",walk_left:"◀",walk_right:"▶",press_a:"A",press_b:"B",press_start:"START",press_select:"SELECT",a_until_dialog_end:"A ×…",wait_60:"WAIT",hold_a_30:"HOLD A",up:"▲",down:"▼",left:"◀",right:"▶",a:"A",b:"B",l:"L",r:"R",start:"START",select:"SELECT"};
+const INPUT_MAP={walk_up:"▲",walk_down:"▼",walk_left:"◀",walk_right:"▶",press_a:"A",press_b:"B",press_start:"START",press_select:"SELECT",a_until_dialog_end:"A UNTIL END",wait_60:"WAIT",hold_a_30:"HOLD A",up:"▲",down:"▼",left:"◀",right:"▶",a:"A",b:"B",l:"L",r:"R",start:"START",select:"SELECT"};
 let ladder=[], hit={}, lastModel='', lastGameId='', caught=0, lastLog='', budget=1000, sesAnchor=Date.now(), stallS=0;
-let curTurn=0, thoughtTurn=null, lastThought='', decidedAt=0, FREEZE=false, replaying=false;
+let curTurn=0, thoughtTurn=null, lastThought='', lastIntent='', decidedAt=0, FREEZE=false, replaying=false;
 let record=null, recordAt=0, category='frlg-tab';
 const esc=s=>(s??'').toString().replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function show(b64){ if(typeof b64==='string'&&b64.length){ screenEl.src='data:image/png;base64,'+b64.replace(/^data:image\/png;base64,/,''); $('standby').hidden=true; } }
-// The field log holds what already happened: milestones and the model's EARLIER thoughts (the current one is in the card above).
+// The field log holds what already happened: milestones and the model's EARLIER turns, as their one-line intents
+// (the full thought when a model sent none). The current turn is in the card above.
 function logRow(txt,moment,turn){
   const t=(txt||'').toString().trim(); if(!t||t===lastLog) return; lastLog=t;
   const l=$('log'); l.querySelector('.none')?.remove();
   const d=document.createElement('div'); d.className='row'+(moment?' moment':'');
   d.innerHTML=`<span class="tt">${turn!=null?'T'+esc(turn):''}</span><span class="tx">${esc(t)}</span>`;
-  l.prepend(d); while(l.children.length>2) l.lastChild.remove();
+  l.prepend(d); while(l.children.length>3) l.lastChild.remove();
 }
 function setThought(text,turn,intent){
-  $('intent').textContent=(intent||'').trim();
-  if(lastThought) logRow(lastThought,false,thoughtTurn);   // the previous turn's thought moves down into the log
+  if(lastThought) logRow(lastIntent||lastThought,false,thoughtTurn);   // the previous turn moves down into the log
+  lastIntent=(intent||'').trim(); $('intent').textContent=lastIntent;
   lastThought=text||''; thoughtTurn=turn??(replaying?null:curTurn+1);
   const el=$('thought'); el.textContent=lastThought||'Waiting for turn 1…'; el.classList.toggle('waiting',!lastThought); fitThought();
   $('tTurn').hidden=!lastThought||thoughtTurn==null; $('tTurn').textContent='TURN '+thoughtTurn;
@@ -247,7 +248,7 @@ function setThought(text,turn,intent){
 // The whole thought always shows: start at 20px and step down to 14px until it fits the card.
 function fitThought(){ const el=$('thought'); let fits=false; const top=$('intent').textContent?17:20; for(let px=top;px>=13;px--){ el.style.fontSize=px+'px'; if(el.scrollHeight<=el.clientHeight+1){ fits=true; break; } } el.classList.toggle('long',!fits); }
 function resetView(){
-  $('log').innerHTML='<div class="none">Nothing yet. Milestones and earlier thoughts land here.</div>'; lastLog=''; lastThought=''; thoughtTurn=null; decidedAt=0;
+  $('log').innerHTML='<div class="none">Nothing yet. Milestones and earlier thoughts land here.</div>'; lastLog=''; lastThought=''; lastIntent=''; thoughtTurn=null; decidedAt=0;
   $('thought').textContent='Waiting for turn 1…'; $('thought').classList.add('waiting'); $('intent').textContent=''; $('tTurn').hidden=true; $('tState').textContent=''; fitThought();
   setInputs(''); hit={}; renderLadder(); renderParty([]); setTurn(0); $('battle').hidden=true;
   $('rLoc').textContent='Awaiting game feed'; $('rMoney').textContent='—'; $('rDex').textContent='0';
