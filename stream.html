@@ -295,10 +295,12 @@ async function pollMeta(){
     // bubble and the session clock live only in this page, so /games/new cannot clear them.
     // Keyed on the game id rather than the model so restarting the SAME model also resets.
     const gid=(g&&g.active&&g.active.id)||'';
+    // The first poll after a page load only learns the id: the WebSocket has already replayed this
+    // game's backlog, and wiping it here left a late-joining viewer with an empty thought and log.
     if(gid && gid!==lastGameId){
-      lastGameId=gid;
-      $('log').innerHTML=''; _lastLogText=''; caught=0;
-      setThought(''); setInputs(''); sesAnchor=Date.now(); stallS=0;
+      const wasPlaying=!!lastGameId; lastGameId=gid;
+      if(wasPlaying){ $('log').innerHTML=''; _lastLogText=''; caught=0;
+        setThought(''); setInputs(''); sesAnchor=Date.now(); stallS=0; }
     }
     if(rm&&rm.model){ const ctxTxt = rm.ctx ? ` · ${Math.round(rm.ctx/1024)}K ctx` : ''; const game = rm.game==='firered' ? 'POKÉMON FIRERED' : 'POKÉMON RED'; $('tagline').textContent=`${rm.route==='api'?'API':'LOCAL'} LLM · ${game}`; $('nowPlaying').textContent=`NOW PLAYING · ${game}`; $('model').textContent=`${rm.display_name||rm.model} · ${rm.route||'local'}${ctxTxt}`; if(rm.model!==lastModel){ lastModel=rm.model; applyFamily(rm.model); } }
     const p=s.player||{}, map=s.map||{}, pos=p.position||{}, fl=s.flags||{};

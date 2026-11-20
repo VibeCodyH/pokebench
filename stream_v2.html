@@ -94,8 +94,8 @@
   #thought{font:500 20px/1.32 var(--sans);overflow:hidden;min-height:0;color:#36332d}
   #thought.long{-webkit-mask-image:linear-gradient(#000 80%,transparent);mask-image:linear-gradient(#000 80%,transparent)}
   #thought.waiting{color:var(--muted);font-style:italic}
-  #inputs{display:flex;flex-wrap:wrap;gap:6px;min-height:28px}
-  #inputs .chip{display:inline-flex;align-items:center;height:28px;padding:0 10px;border:2px solid var(--ink);border-radius:7px;background:var(--paper);font:900 13px/1 var(--mono);box-shadow:2px 2px 0 var(--ink);white-space:nowrap}
+  #inputs{display:flex;flex-wrap:wrap;gap:5px;min-height:25px}
+  #inputs .chip{display:inline-flex;align-items:center;height:25px;padding:0 7px;border:2px solid var(--ink);border-radius:6px;background:var(--paper);font:900 12px/1 var(--mono);box-shadow:2px 2px 0 var(--ink);white-space:nowrap}
   #inputs .chip.macro{background:var(--gold)}
   #inputs .chip .x{margin-left:5px;font-size:11px;color:var(--ember-deep)}
   #inputs .empty{font:700 12px/28px var(--mono);color:var(--muted)}
@@ -347,7 +347,7 @@ async function pollMeta(){
       fetch('/milestones').then(r=>r.json()).catch(()=>null),
       fetch('/run_meta').then(r=>r.json()).catch(()=>null)]);
     const gid=(g&&g.active&&g.active.id)||'';
-    if(gid&&gid!==lastGameId){ lastGameId=gid; resetView(); stallS=0; seenEv=0; }  // seenEv=0: the polling fallback replays this game's backlog
+    if(gid&&gid!==lastGameId){ const was=!!lastGameId; lastGameId=gid; if(was){ resetView(); stallS=0; seenEv=0; } }  // first poll after load: keep the WS replay  // seenEv=0: the polling fallback replays this game's backlog
     if(rm&&rm.model){
       $('model').textContent=rm.display_name||rm.model;
       $('modelMeta').textContent=`${rm.route==='local'?'LOCAL':'API'}${rm.think?' · think '+rm.think:''}`;
