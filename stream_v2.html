@@ -92,7 +92,7 @@
   .tstate.busy{color:var(--ember-deep)}
   .actrow{display:flex;align-items:center;gap:10px;min-width:0}
   #thought{font:500 20px/1.32 var(--sans);overflow:hidden;min-height:0;color:#36332d}
-  #thought.long{-webkit-mask-image:linear-gradient(#000 80%,transparent);mask-image:linear-gradient(#000 80%,transparent)}
+  #thought.long{display:-webkit-box;-webkit-box-orient:vertical}   /* too long even at 13px: cut at a whole line, never half a line under the buttons */
   #thought.waiting{color:var(--muted);font-style:italic}
   #inputs{display:flex;flex-wrap:wrap;gap:5px;min-height:25px}
   #inputs .chip{display:inline-flex;align-items:center;height:25px;padding:0 7px;border:2px solid var(--ink);border-radius:6px;background:var(--paper);font:900 12px/1 var(--mono);box-shadow:2px 2px 0 var(--ink);white-space:nowrap}
@@ -248,11 +248,12 @@ function setThought(text,turn,intent){
   $('tState').textContent='choosing buttons'; $('tState').classList.add('busy'); decidedAt=0;
 }
 // The whole thought always shows: start at 20px and step down to 14px until it fits the card.
-function fitThought(){ const el=$('thought'); let fits=false; const top=$('intent').textContent?17:20; for(let px=top;px>=13;px--){ el.style.fontSize=px+'px'; if(el.scrollHeight<=el.clientHeight+1){ fits=true; break; } } el.classList.toggle('long',!fits); }
+function fitThought(){ const el=$('thought'); let fits=false; el.classList.remove('long'); el.style.webkitLineClamp=''; el.style.maxHeight=''; const top=$('intent').textContent?17:20; for(let px=top;px>=13;px--){ el.style.fontSize=px+'px'; if(el.scrollHeight<=el.clientHeight+1){ fits=true; break; } }
+  if(!fits){ const lh=parseFloat(getComputedStyle(el).lineHeight), n=Math.max(1,Math.floor(el.clientHeight/lh)); el.style.webkitLineClamp=String(n); el.style.maxHeight=(n*lh)+'px'; el.classList.add('long'); } }
 function resetView(){
   $('log').innerHTML='<div class="none">Nothing yet. Milestones and earlier thoughts land here.</div>'; lastLog=''; lastThought=''; lastIntent=''; thoughtTurn=null; decidedAt=0;
   $('thought').textContent='Waiting for turn 1…'; $('thought').classList.add('waiting'); $('intent').textContent=''; $('tTurn').hidden=true; $('tState').textContent=''; fitThought();
-  setInputs(''); hit={}; renderLadder(); renderParty([]); setTurn(0); $('battle').hidden=true;
+  setInputs(''); hit={}; setTurn(0); renderLadder(); renderParty([]); $('battle').hidden=true;   // turn 0 BEFORE the ladder, or it compares the old turn to the record
   $('rLoc').textContent='Awaiting game feed'; $('rMoney').textContent='—'; $('rDex').textContent='0';
 }
 function setTurn(n){ curTurn=n; $('turn').textContent=n; $('rTurn').textContent=n; $('budgetBar').style.width=Math.min(100,100*n/budget)+'%'; }
