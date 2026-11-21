@@ -58,6 +58,8 @@
   #screen-wrap{width:726px;height:484px;background:var(--screen-bg);display:grid;place-items:center;line-height:0;position:relative}
   #standby{position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:12px;color:#d9d2c3;font:900 16px/1.2 var(--mono);letter-spacing:.12em;background:radial-gradient(circle at 50% 45%,#2a2f37,#15181d)}
   #standby small{font:700 12px/1 var(--mono);letter-spacing:.06em;color:#9b958a}
+  #standby b{font:900 34px/1.1 var(--sans);letter-spacing:0;color:#fbf6ec}
+  #standby .sbmodel{font:800 16px/1 var(--mono);letter-spacing:.04em;color:#d9d2c3}
   #screen{width:720px;height:480px;image-rendering:pixelated;image-rendering:crisp-edges;display:block}
 
   .party-card{padding:9px 10px 9px 14px;display:grid;grid-template-columns:58px 1fr;gap:10px;align-items:center}
@@ -79,7 +81,7 @@
   /* right: thought, route, log */
   .right-area{display:grid;grid-template-rows:auto 1fr;gap:10px;min-height:0}
   .right-col{display:grid;grid-template-rows:auto auto;gap:10px;min-height:0}
-  .thought-card{padding:14px 16px 14px;display:grid;grid-template-columns:52px 1fr;gap:14px;height:248px;overflow:hidden}
+  .thought-card{padding:14px 16px 14px;display:grid;grid-template-columns:52px 1fr;gap:14px;height:230px;overflow:hidden}
   .avatar{display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:2px}
   .avatar svg{width:42px;height:63px;shape-rendering:crispEdges}
   .avatar .fam{font:900 9px/1 var(--mono);letter-spacing:.08em;color:var(--muted)}
@@ -95,14 +97,16 @@
   #thought.long{display:-webkit-box;-webkit-box-orient:vertical}   /* too long even at 13px: cut at a whole line, never half a line under the buttons */
   #thought.waiting{color:var(--muted);font-style:italic}
   #inputs{display:flex;flex-wrap:wrap;gap:5px;min-height:25px}
-  #inputs .chip{display:inline-flex;align-items:center;height:25px;padding:0 7px;border:2px solid var(--ink);border-radius:6px;background:var(--paper);font:900 12px/1 var(--mono);box-shadow:2px 2px 0 var(--ink);white-space:nowrap}
+  #inputs .chip{display:inline-flex;align-items:center;height:31px;padding:0 9px;border:2px solid var(--ink);border-radius:6px;background:var(--paper);font:900 14px/1 var(--mono);box-shadow:2px 2px 0 var(--ink);white-space:nowrap}
   #inputs .chip.macro{background:var(--gold)}
   #inputs .chip .x{margin-left:5px;font-size:11px;color:var(--ember-deep)}
   #inputs .empty{font:700 12px/28px var(--mono);color:var(--muted)}
 
   .route-card{padding:10px 14px 10px}
   .route-head{display:flex;align-items:center;gap:10px}
-  .route-head .stops{font:900 12px/1 var(--mono);color:var(--ink)}
+  .route-head .stops{font:900 12px/1 var(--mono);color:var(--ink);white-space:nowrap}
+  .route-head .nextup{font:900 11px/1 var(--mono);color:var(--ember-deep);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .route-head .goal{flex:none}
   .goal{margin-left:auto;font:900 12px/1 var(--mono);letter-spacing:.06em;background:var(--ink);color:var(--paper);padding:6px 9px;border-radius:5px}
   .goal em{font-style:normal;color:var(--gold)}
   .turnline{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;margin:7px 0 6px}
@@ -110,23 +114,24 @@
   .vsrec.ahead{background:#d9f2df;color:#17643a}.vsrec.behind{background:#fde0d9;color:#a32b18}.vsrec.even,.vsrec.none{background:#f2ece0;color:#4a463f}
   .recline{margin-top:5px;font:700 11.5px/1.2 var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .recline b{color:var(--ink)}
-  .turnline .big{font:950 22px/1 var(--mono);letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+  .turnline .big{font:950 28px/1 var(--mono);letter-spacing:-.5px;font-variant-numeric:tabular-nums}
   .turnline .big em{font-style:normal;color:var(--muted);font-size:14px;font-weight:800;letter-spacing:0}
   .turnline .bar{height:12px;border:2px solid var(--ink);border-radius:99px;background:#efe8d9;overflow:hidden}
   .turnline .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--flame),var(--ember))}
   #ladder{display:grid;grid-template-columns:1fr 1.1fr;grid-auto-flow:column;grid-template-rows:repeat(6,auto);gap:3px 10px}   /* right column carries the long names (Viridian Forest, Cerulean City) */
-  .stop{display:grid;grid-template-columns:20px 1fr auto auto;align-items:center;gap:6px;height:22px;padding:0 6px;border-radius:6px;font:700 14px/1 var(--sans);color:#9c968a}
+  .stop{display:grid;grid-template-columns:20px 1fr auto auto;align-items:center;gap:6px;height:25px;padding:0 6px;border-radius:6px;font:700 14px/1 var(--sans);color:#9c968a}
   .stop .d{font:900 12px/1 var(--mono);padding:3px 5px;border-radius:5px;min-width:38px;text-align:center;font-variant-numeric:tabular-nums}
   .stop .d:empty{display:none}
   .stop .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}   /* the bold active row wrapped "Oak's Parcel" onto two lines */
   .d.ahead{background:#d9f2df;color:#17643a}
   .d.behind{background:#fde0d9;color:#a32b18}
+  .stop.hit .d.behind{background:#f6ece6;color:#a8705f}.stop.hit .d.ahead{background:#e7f2ea;color:#3f7a57}   /* past splits stay quiet; the live one is the loud one */
   .d.even{background:#ece6d8;color:#4a463f}
   .d.live{animation:blink 1.6s steps(2) infinite}
   @keyframes blink{50%{opacity:.55}}
-  .stop .t.target{color:#b4ad9f;font-weight:700}
+  .stop .t.target{color:#857e72;font-weight:700}
   .stop .mk{width:16px;height:16px;border-radius:99px;border:2px solid #c9c0ad;justify-self:center}
-  .stop .t{font:800 13px/1 var(--mono);color:#b4ad9f;font-variant-numeric:tabular-nums}
+  .stop .t{font:800 14px/1 var(--mono);color:#b4ad9f;font-variant-numeric:tabular-nums}
   .stop.hit{color:var(--ink)}
   .stop.hit .mk{background:var(--leaf);border-color:var(--ink)}
   .stop.hit .t{color:var(--ink)}
@@ -181,7 +186,7 @@
           <span class="stat">₽<b id="rMoney">—</b></span>
           <span class="stat">DEX <b id="rDex">0</b></span>
         </div>
-        <div id="screen-wrap"><img id="screen" alt="game screen"><div id="standby">WAITING FOR TURN 1<small>the game appears here as soon as the run starts</small></div></div>
+        <div id="screen-wrap"><img id="screen" alt="game screen"><div id="standby"><b id="sbGoal">Beat Misty in 1000 turns</b><span class="sbmodel" id="sbModel"></span><small>WAITING FOR TURN 1</small></div></div>
       </div>
       <div class="card party-card">
         <div class="party-head"><span class="label">PARTY</span><span class="count" id="partyCount">0 / 6</span></div>
@@ -196,13 +201,13 @@
         <div class="thought-main">
           <div class="thought-head"><span class="label" id="thinkHead">MODEL</span><span class="tturn" id="tTurn" hidden></span><span class="tstate" id="tState"></span></div>
           <div id="intent"></div>
-          <div id="thought" class="waiting">Waiting for turn 1…</div>
+          <div id="thought" class="waiting"></div>
           <div id="inputs"><span class="empty">no buttons yet</span></div>
         </div>
       </div>
 
       <div class="card route-card" data-portrait="3">
-        <div class="route-head"><span class="label">ROUTE</span><span class="stops" id="stops">0 / 12 stops</span><span class="goal">GOAL · <em id="goalName">MISTY</em> · <span id="goalBadge">CASCADE BADGE</span></span></div>
+        <div class="route-head"><span class="label">ROUTE</span><span class="stops" id="stops">0 / 12</span><span class="nextup" id="nextUp"></span><span class="goal">GOAL · <em id="goalName">MISTY</em> · <span id="goalBadge">CASCADE BADGE</span></span></div>
         <div class="turnline"><span class="big"><span id="turn">0</span><em> / <span class="bud">1000</span> turns</em></span><div class="bar"><i id="budgetBar" style="width:0%"></i></div><span class="vsrec none" id="vsrec">NO RECORD</span></div>
         <div id="ladder"></div>
         <div class="recline" id="recline">No record yet: the first finished FireRed run sets it.</div>
@@ -228,6 +233,9 @@ const INPUT_MAP={walk_up:"▲",walk_down:"▼",walk_left:"◀",walk_right:"▶",
 let ladder=[], hit={}, lastModel='', lastGameId='', caught=0, lastLog='', budget=1000, sesAnchor=Date.now(), stallS=0;
 let curTurn=0, thoughtTurn=null, lastThought='', lastIntent='', decidedAt=0, FREEZE=false, replaying=false;
 let record=null, recordAt=0, category='frlg-tab';
+let modelName='';
+function waitingText(){ return 'Its first decision appears here on turn 1.'; }
+function renderStandby(){ const g=ladder.length?ladder[ladder.length-1]:null; const m=g&&(g.label||'').match(/^Beat (.+?) \(/); $('sbGoal').textContent=`Beat ${m?m[1]:'the goal'} in ${budget} turns`; $('sbModel').textContent=modelName?modelName+' · Pokémon FireRed':'Pokémon FireRed'; }
 const esc=s=>(s??'').toString().replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function show(b64){ if(typeof b64==='string'&&b64.length){ screenEl.src='data:image/png;base64,'+b64.replace(/^data:image\/png;base64,/,''); $('standby').hidden=true; } }
 // The field log holds what already happened: milestones and the model's EARLIER turns, as their one-line intents
@@ -243,18 +251,24 @@ function setThought(text,turn,intent){
   if(lastThought) logRow(lastIntent||lastThought,false,thoughtTurn);   // the previous turn moves down into the log
   lastIntent=(intent||'').trim(); $('intent').textContent=lastIntent;
   lastThought=text||''; thoughtTurn=turn??(replaying?null:curTurn+1);
-  const el=$('thought'); el.textContent=lastThought||'Waiting for turn 1…'; el.classList.toggle('waiting',!lastThought); fitThought();
+  const el=$('thought'); el.textContent=lastThought||waitingText(); el.classList.toggle('waiting',!lastThought); fitThought();
   $('tTurn').hidden=!lastThought||thoughtTurn==null; $('tTurn').textContent='TURN '+thoughtTurn;
   $('tState').textContent='choosing buttons'; $('tState').classList.add('busy'); decidedAt=0;
 }
 // The whole thought always shows: start at 20px and step down to 14px until it fits the card.
-function fitThought(){ const el=$('thought'); let fits=false; el.classList.remove('long'); el.style.webkitLineClamp=''; el.style.maxHeight=''; const top=$('intent').textContent?17:20; for(let px=top;px>=13;px--){ el.style.fontSize=px+'px'; if(el.scrollHeight<=el.clientHeight+1){ fits=true; break; } }
-  if(!fits){ const lh=parseFloat(getComputedStyle(el).lineHeight), n=Math.max(1,Math.floor(el.clientHeight/lh)); el.style.webkitLineClamp=String(n); el.style.maxHeight=(n*lh)+'px'; el.classList.add('long'); } }
+function fitThought(){ const el=$('thought'); el.classList.remove('long'); el.style.webkitLineClamp=''; el.style.maxHeight='';
+  const fits=()=>el.scrollHeight<=el.clientHeight+1, top=$('intent').textContent?17:20;
+  for(let px=top;px>=15;px--){ el.style.fontSize=px+'px'; if(fits()) return; }
+  // Still too long at 15px: show the leading whole sentences that fit, never a word cut mid-thought.
+  const full=el.textContent, parts=full.split(/(?<=[.!?])\s+/);
+  for(let k=parts.length-1;k>=1;k--){ el.textContent=parts.slice(0,k).join(' '); for(let px=top;px>=15;px--){ el.style.fontSize=px+'px'; if(fits()) return; } }
+  el.textContent=full; const lh=parseFloat(getComputedStyle(el).lineHeight), n=Math.max(1,Math.floor(el.clientHeight/lh));
+  el.style.webkitLineClamp=String(n); el.style.maxHeight=(n*lh)+'px'; el.classList.add('long'); }
 function resetView(){
   $('log').innerHTML='<div class="none">Nothing yet. Milestones and earlier thoughts land here.</div>'; lastLog=''; lastThought=''; lastIntent=''; thoughtTurn=null; decidedAt=0;
-  $('thought').textContent='Waiting for turn 1…'; $('thought').classList.add('waiting'); $('intent').textContent=''; $('tTurn').hidden=true; $('tState').textContent=''; fitThought();
+  $('thought').textContent=waitingText(); $('thought').classList.add('waiting'); $('intent').textContent=''; $('tTurn').hidden=true; $('tState').textContent=''; fitThought();
   setInputs(''); hit={}; setTurn(0); renderLadder(); renderParty([]); $('battle').hidden=true;   // turn 0 BEFORE the ladder, or it compares the old turn to the record
-  $('rLoc').textContent='Awaiting game feed'; $('rMoney').textContent='—'; $('rDex').textContent='0';
+  $('rLoc').textContent='Run starting'; $('rMoney').textContent='—'; $('rDex').textContent='0';
 }
 function setTurn(n){ curTurn=n; $('turn').textContent=n; $('rTurn').textContent=n; $('budgetBar').style.width=Math.min(100,100*n/budget)+'%'; }
 function setInputs(str){
@@ -290,7 +304,7 @@ function applyFamily(id){
   const av=document.querySelector('.avatar');
   ['primary','light','shirt','dark'].forEach(k=>{ if(f[k]) av.style.setProperty('--sp-'+k,f[k]); else av.style.removeProperty('--sp-'+k); });
   $('modelBox').style.setProperty('--fam',f.primary||'#e8462f');
-  $('fam').textContent=f.name; $('thinkHead').textContent=f.name+' THINKS';
+  $('fam').textContent=f.name; $('thinkHead').textContent=(modelName||f.name).toUpperCase()+' THINKS';
 }
 function renderLadder(){
   if(!ladder.length) return;
@@ -303,14 +317,16 @@ function renderLadder(){
     if(t!=null&&rt!=null){ const v=t-rt; d=v===0?'±0':(v<0?'−'+(-v):'+'+v); dc=v<0?'ahead':v>0?'behind':'even'; }
     else if(t==null&&cls.includes('next')){
       if(rt!=null&&curTurn>rt){ d='+'+(curTurn-rt); dc='behind live'; cls+=' past-pb'; }   // already slower than the record here: counts up live
-      tt=rt!=null?'pb '+rt:'next'; if(rt!=null) tcls='t target';
-    } else if(t==null&&rt!=null){ tt='pb '+rt; tcls='t target'; }
+      tt=rt!=null?'rec '+rt:'next'; if(rt!=null) tcls='t target';
+    } else if(t==null&&rt!=null){ tt='rec '+rt; tcls='t target'; }
     return `<div class="${cls}" title="${esc(r.label)}"><span class="mk"></span><span class="nm">${esc(SHORT[r.key]||r.label)}</span>${cls.includes(' past-pb')?'':`<span class="${tcls}">${esc(tt)}</span>`}<span class="d ${dc}">${esc(d)}</span></div>`;
   }).join('');
   renderVsRecord();
   const goal=ladder[ladder.length-1]; $('goalName').textContent=(SHORT[goal.key]||goal.label).toUpperCase();
-  const gb=(goal.label||'').match(/\(([^)]+)\)/); $('goalBadge').textContent=gb?gb[1].toUpperCase():''; $('goalBadge').previousSibling.textContent=gb?' · ':'';
-  $('stops').textContent=`${ladder.filter(r=>hit[r.key]!=null).length} / ${ladder.length} stops`;
+  $('goalBadge').textContent=''; $('goalBadge').previousSibling.textContent='';   // the pill names the gym leader; the badge reads in the record line and the waiting text, so the header has room for NEXT
+  $('stops').textContent=`${ladder.filter(r=>hit[r.key]!=null).length} / ${ladder.length}`;
+  if(!lastThought){ $('thought').textContent=waitingText(); fitThought(); } renderStandby();
+  const nx=ladder.find(r=>hit[r.key]==null); $('nextUp').textContent=!nx?'· GOAL REACHED':(nx===goal?'· FINAL STOP':'· NEXT '+(SHORT[nx.key]||nx.label).toUpperCase());
 }
 
 // Overall delta: the live one at the next stop when the run is already past the record's turn there, else the last split.
@@ -322,9 +338,9 @@ function renderVsRecord(){
   for(const r of ladder){ const t=hit[r.key], rt=record.splits[r.key];
     if(t!=null&&rt!=null) delta=t-rt;
     else if(t==null){ if(rt!=null&&curTurn>rt) delta=curTurn-rt; break; } }
-  if(delta==null){ el.className='vsrec even'; el.textContent='VS RECORD'; return; }
+  if(delta==null){ el.className='vsrec even'; el.textContent=record.turns_used!=null?'REC T'+record.turns_used:'VS RECORD'; return; }
   el.className='vsrec '+(delta<0?'ahead':delta>0?'behind':'even');
-  el.textContent=(delta===0?'±0':(delta<0?'−'+(-delta):'+'+delta))+' VS REC';
+  el.textContent=delta===0?'EVEN WITH REC':(delta<0?(-delta)+' AHEAD OF REC':delta+' BEHIND REC');
 }
 function renderParty(party){
   $('partyCount').textContent=`${party.length} / 6`;
@@ -352,7 +368,7 @@ async function pollMeta(){
     const gid=(g&&g.active&&g.active.id)||'';
     if(gid&&gid!==lastGameId){ const was=!!lastGameId; lastGameId=gid; if(was){ resetView(); stallS=0; seenEv=0; } }  // first poll after load: keep the WS replay  // seenEv=0: the polling fallback replays this game's backlog
     if(rm&&rm.model){
-      $('model').textContent=rm.display_name||rm.model;
+      $('model').textContent=rm.display_name||rm.model; if(modelName!==(rm.display_name||rm.model)){ modelName=rm.display_name||rm.model; lastModel=''; }
       $('modelMeta').textContent=`${rm.route==='local'?'LOCAL':'API'}${rm.think?' · think '+rm.think:''}`;
       $('game').textContent=rm.game==='red'?'POKÉMON RED':'POKÉMON FIRERED';
       if(rm.model!==lastModel){ lastModel=rm.model; applyFamily(rm.model); }
@@ -386,9 +402,9 @@ function connect(){
   ws.onerror=()=>{ try{ws.close();}catch(_){} };
 }
 setInterval(()=>{ if(decidedAt){ const w=Math.round((Date.now()-decidedAt)/1000); if(w>=4){ $('tState').textContent=`next move · thinking ${w}s`; $('tState').classList.add('busy'); } } },1000);
-setInterval(()=>{ let s=Math.max(0,Math.floor((Date.now()-sesAnchor)/1000-stallS)); const h=Math.floor(s/3600),m=Math.floor(s%3600/60); s%=60;
+setInterval(()=>{ if(!curTurn){ $('session').textContent='—'; return; } let s=Math.max(0,Math.floor((Date.now()-sesAnchor)/1000-stallS)); const h=Math.floor(s/3600),m=Math.floor(s%3600/60); s%=60;
   $('session').textContent=h+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0'); },1000);
 function fitCanvas(){ const a=$('app'), s=Math.min(innerWidth/1280,innerHeight/720); a.style.transform='scale('+s+')'; a.style.left=((innerWidth-1280*s)/2)+'px'; a.style.top=((innerHeight-720*s)/2)+'px'; }
 addEventListener('load',fitCanvas); addEventListener('resize',fitCanvas); fitCanvas();
-renderParty([]); setTurn(0); pollFrame(); pollEvents(); pollMeta(); connect();
+renderParty([]); setTurn(0); $('thought').textContent=waitingText(); pollFrame(); pollEvents(); pollMeta(); connect();
 </script></body></html>
