@@ -114,10 +114,11 @@
   .turnline .big em{font-style:normal;color:var(--muted);font-size:14px;font-weight:800;letter-spacing:0}
   .turnline .bar{height:12px;border:2px solid var(--ink);border-radius:99px;background:#efe8d9;overflow:hidden}
   .turnline .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--flame),var(--ember))}
-  #ladder{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:column;grid-template-rows:repeat(6,auto);gap:3px 12px}
-  .stop{display:grid;grid-template-columns:20px 1fr auto auto;align-items:center;gap:7px;height:22px;padding:0 6px;border-radius:6px;font:700 15px/1 var(--sans);color:#9c968a}
+  #ladder{display:grid;grid-template-columns:1fr 1.1fr;grid-auto-flow:column;grid-template-rows:repeat(6,auto);gap:3px 10px}   /* right column carries the long names (Viridian Forest, Cerulean City) */
+  .stop{display:grid;grid-template-columns:20px 1fr auto auto;align-items:center;gap:6px;height:22px;padding:0 6px;border-radius:6px;font:700 14px/1 var(--sans);color:#9c968a}
   .stop .d{font:900 12px/1 var(--mono);padding:3px 5px;border-radius:5px;min-width:38px;text-align:center;font-variant-numeric:tabular-nums}
   .stop .d:empty{display:none}
+  .stop .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}   /* the bold active row wrapped "Oak's Parcel" onto two lines */
   .d.ahead{background:#d9f2df;color:#17643a}
   .d.behind{background:#fde0d9;color:#a32b18}
   .d.even{background:#ece6d8;color:#4a463f}
@@ -132,6 +133,7 @@
   .stop.next{color:var(--ink);font-weight:900;background:#fde4dc;box-shadow:inset 0 0 0 2px #f2b3a5}
   .stop.next .mk{border-color:var(--ember);background:#fff;box-shadow:0 0 0 3px #e8462f33}
   .stop.next .t{color:var(--ember-deep)}
+  .stop.next.past-pb{grid-template-columns:20px 1fr auto}   /* behind the record: the live chip replaces "pb N", or long names lose the room */
   .stop.gym .mk{border-radius:4px}
   .stop.goal-stop.next .mk,.stop.goal-stop .mk{border-radius:4px}
 
@@ -299,10 +301,10 @@ function renderLadder(){
     let d='', dc='', tt=t!=null?'T'+t:'', tcls='t';
     if(t!=null&&rt!=null){ const v=t-rt; d=v===0?'±0':(v<0?'−'+(-v):'+'+v); dc=v<0?'ahead':v>0?'behind':'even'; }
     else if(t==null&&cls.includes('next')){
-      if(rt!=null&&curTurn>rt){ d='+'+(curTurn-rt); dc='behind live'; }   // already slower than the record here: counts up live
+      if(rt!=null&&curTurn>rt){ d='+'+(curTurn-rt); dc='behind live'; cls+=' past-pb'; }   // already slower than the record here: counts up live
       tt=rt!=null?'pb '+rt:'next'; if(rt!=null) tcls='t target';
     } else if(t==null&&rt!=null){ tt='pb '+rt; tcls='t target'; }
-    return `<div class="${cls}" title="${esc(r.label)}"><span class="mk"></span><span>${esc(SHORT[r.key]||r.label)}</span><span class="${tcls}">${esc(tt)}</span><span class="d ${dc}">${esc(d)}</span></div>`;
+    return `<div class="${cls}" title="${esc(r.label)}"><span class="mk"></span><span class="nm">${esc(SHORT[r.key]||r.label)}</span>${cls.includes(' past-pb')?'':`<span class="${tcls}">${esc(tt)}</span>`}<span class="d ${dc}">${esc(d)}</span></div>`;
   }).join('');
   renderVsRecord();
   const goal=ladder[ladder.length-1]; $('goalName').textContent=(SHORT[goal.key]||goal.label).toUpperCase();
