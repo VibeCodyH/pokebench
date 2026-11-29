@@ -4,7 +4,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const finite = v => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 const fmtNum = v => finite(v) ? v.toLocaleString('en-US') : '—';
 const textVal = v => v == null || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v);
-const isLocal = run => String(run.provider || '').toLowerCase().includes('ollama');
+const isLocal = run => /ollama|llamacpp/.test(String(run.provider || '').toLowerCase()) || String(run.execution_route || '').endsWith('-local');
 const isWon = run => run.furthest_index === 9;
 const categoryOf = run => run.category === 'rvb' ? 'rvb' : 'tab';
 const categoryNames = { tab: 'TAB · Tool Assisted', rvb: 'RVB · Raw Vision + Buttons' };
@@ -13,7 +13,7 @@ const categoryExplain = {
   tab: 'TAB = RAM state as text + button menu.',
   rvb: 'RVB = raw Game Boy screenshots + button presses only.'
 };
-const VIA_LABELS = { deepseek: 'direct', openrouter: 'OpenRouter', 'azure-foundry': 'Azure', chatgpt: 'ChatGPT', ollama: 'Ollama' };
+const VIA_LABELS = { deepseek: 'direct', openrouter: 'OpenRouter', 'azure-foundry': 'Azure', chatgpt: 'ChatGPT', ollama: 'Ollama', llamacpp: 'llama.cpp' };
 
 const ICO_ARROW = '<svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>';
 const ICO_FLIP = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>';

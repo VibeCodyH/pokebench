@@ -1,0 +1,223 @@
+{
+  "run_id": "inkling-2-mini-20261121_081924-s42tu_lz",
+  "category": "tab",
+  "model": "Inkling-2-Mini-IQ4_NL",
+  "display_name": "Inkling 2 Mini",
+  "provider": "llamacpp",
+  "family": "thinkingmachines",
+  "run_name": "inkling-2-mini-20261121_081924",
+  "prompt_version": "v22",
+  "prompt_sha": "075673bd4fa5a025",
+  "harness_version": 2,
+  "harness_git_sha": "e3ba1ab",
+  "harness_files_sha": "be0692a78f04a62c",
+  "max_output_tokens": 8192,
+  "execution_route": "llamacpp-local",
+  "think_level": "high",
+  "num_ctx": 65536,
+  "temperature": null,
+  "allowed_actions": [
+    "a_until_dialog_end",
+    "hold_a_30",
+    "press_a",
+    "press_b",
+    "press_select",
+    "press_start",
+    "wait_60",
+    "walk_down",
+    "walk_left",
+    "walk_right",
+    "walk_up"
+  ],
+  "run_date": "2026-11-27",
+  "model_release_date": "2026-11-20",
+  "model_params": "26.4B",
+  "quant": "IQ4_NL",
+  "artifacts": {
+    "log": "log.jsonl",
+    "save_state": "inkling-2-mini-20261121_081924-s42tu_lz-auto"
+  },
+  "notes": "In Oak's Lab (6,2) facing down. Map: left cols A-D open rows 4-9; col C open down to row 9. Exit = leave through bottom edge after reaching col C row 9 (y=6). Party: CHARMANDER L9 HP 23/27 (Scratch/Growl/Ember), money 3175, parcel not picked up. Avoid Oak.",
+  "budget_turns": 1000,
+  "turns_used": 1000,
+  "termination_reason": "budget",
+  "wall_time_s": 231082.6,
+  "active_time_s": 97482.0,
+  "tokens_in": 18083693,
+  "tokens_out": 3450809,
+  "tokens_cache_write": 0,
+  "tokens_cache_read": 0,
+  "failed_attempts": {
+    "count": 610,
+    "prompt": 14537097,
+    "completion": 4997120,
+    "seconds": 133600.7
+  },
+  "cost_usd": 0.0,
+  "youtube_url": null,
+  "timestamp": "20261127_164134",
+  "blackouts": [],
+  "milestones": [
+    {
+      "key": "left_house",
+      "label": "Left the house",
+      "turn": 57
+    },
+    {
+      "key": "got_starter",
+      "label": "Got a starter",
+      "turn": 124
+    },
+    {
+      "key": "route_1",
+      "label": "Reached Route 1",
+      "turn": 187
+    },
+    {
+      "key": "viridian_city",
+      "label": "Reached Viridian City",
+      "turn": 221
+    }
+  ],
+  "furthest_key": "viridian_city",
+  "furthest_label": "Reached Viridian City",
+  "furthest_index": 3,
+  "beat_brock": false,
+  "presses_used": 3328,
+  "milestone_presses": {
+    "left_house": 225,
+    "got_starter": 432,
+    "route_1": 623,
+    "viridian_city": 730
+  },
+  "presses_exact": true,
+  "resumes": [
+    {
+      "turn": 13,
+      "timestamp": "20261121_084127",
+      "prior_termination": "interrupted",
+      "harness_git_sha": "e3ba1ab",
+      "harness_files_sha": "be0692a78f04a62c"
+    },
+    {
+      "turn": 492,
+      "timestamp": "20261122_172305",
+      "prior_termination": "provider_error",
+      "harness_git_sha": "e3ba1ab",
+      "harness_files_sha": "be0692a78f04a62c"
+    },
+    {
+      "turn": 655,
+      "timestamp": "20261123_023607",
+      "prior_termination": "provider_error",
+      "harness_git_sha": "e3ba1ab",
+      "harness_files_sha": "be0692a78f04a62c"
+    },
+    {
+      "turn": 668,
+      "timestamp": "20261123_042240",
+      "prior_termination": "provider_error",
+      "harness_git_sha": "e3ba1ab",
+      "harness_files_sha": "be0692a78f04a62c"
+    },
+    {
+      "turn": 835,
+      "timestamp": "20261123_144047",
+      "prior_termination": "provider_error",
+      "harness_git_sha": "e3ba1ab",
+      "harness_files_sha": "be0692a78f04a62c",
+      "ended_by": "SIGTERM pause for the Unraid CI pool (Cody OK, 2026-11-23); no summary landed, so this leg's summary was rebuilt from log.jsonl by scratch/inkling-resume/rebuild_summary.py. Exact: turns, tokens, presses, failed counts/tokens. Estimated: wall time (kill +-90s)."
+    },
+    {
+      "turn": 889,
+      "timestamp": "20261126_234829",
+      "prior_termination": "interrupted",
+      "harness_git_sha": "e3ba1ab",
+      "harness_files_sha": "be0692a78f04a62c"
+    },
+    {
+      "turn": 892,
+      "timestamp": "20261127_004428",
+      "prior_termination": "provider_error",
+      "harness_git_sha": "e3ba1ab",
+      "harness_files_sha": "be0692a78f04a62c"
+    },
+    {
+      "turn": 892,
+      "timestamp": "20261127_012026",
+      "prior_termination": "provider_error",
+      "harness_git_sha": "e3ba1ab",
+      "harness_files_sha": "be0692a78f04a62c"
+    },
+    {
+      "turn": 892,
+      "timestamp": "20261127_015624",
+      "prior_termination": "provider_error",
+      "harness_git_sha": "e3ba1ab",
+      "harness_files_sha": "be0692a78f04a62c"
+    },
+    {
+      "turn": 892,
+      "timestamp": "20261127_023222",
+      "prior_termination": "provider_error",
+      "harness_git_sha": "e3ba1ab",
+      "harness_files_sha": "be0692a78f04a62c"
+    },
+    {
+      "turn": 892,
+      "timestamp": "20261127_030820",
+      "prior_termination": "provider_error",
+      "harness_git_sha": "e3ba1ab",
+      "harness_files_sha": "be0692a78f04a62c"
+    },
+    {
+      "turn": 898,
+      "timestamp": "20261127_040920",
+      "prior_termination": "provider_error",
+      "harness_git_sha": "e3ba1ab",
+      "harness_files_sha": "be0692a78f04a62c"
+    },
+    {
+      "turn": 907,
+      "timestamp": "20261127_051750",
+      "prior_termination": "provider_error",
+      "harness_git_sha": "e3ba1ab",
+      "harness_files_sha": "be0692a78f04a62c"
+    },
+    {
+      "turn": 932,
+      "timestamp": "20261127_074827",
+      "prior_termination": "provider_error",
+      "harness_git_sha": "e3ba1ab",
+      "harness_files_sha": "be0692a78f04a62c"
+    },
+    {
+      "turn": 933,
+      "timestamp": "20261127_083526",
+      "prior_termination": "provider_error",
+      "harness_git_sha": "e3ba1ab",
+      "harness_files_sha": "be0692a78f04a62c"
+    },
+    {
+      "turn": 946,
+      "timestamp": "20261127_102500",
+      "prior_termination": "provider_error",
+      "harness_git_sha": "e3ba1ab",
+      "harness_files_sha": "be0692a78f04a62c"
+    },
+    {
+      "turn": 959,
+      "timestamp": "20261127_124205",
+      "prior_termination": "provider_error",
+      "harness_git_sha": "e3ba1ab",
+      "harness_files_sha": "be0692a78f04a62c"
+    },
+    {
+      "turn": 965,
+      "timestamp": "20261127_134204",
+      "prior_termination": "provider_error",
+      "harness_git_sha": "e3ba1ab",
+      "harness_files_sha": "be0692a78f04a62c"
+    }
+  ]
+}
