@@ -132,7 +132,7 @@ function videoURL(run) {
 const initParams = new URLSearchParams(location.search);
 const state = {
   runs: [],
-  category: initParams.get('category') === 'rvb' ? 'rvb' : 'tab',
+  category: ['rvb', 'compare'].includes(initParams.get('category')) ? initParams.get('category') : 'tab',
   chartView: initParams.get('view') === 'winners' ? 'winners' : 'full',
   filter: 'all',
   stop: 'all',
@@ -145,7 +145,7 @@ const inCategory = () => state.runs.filter(r => categoryOf(r) === state.category
 function syncUrl() {
   try {
     const url = new URL(location.href);
-    if (state.category === 'rvb') url.searchParams.set('category', 'rvb'); else url.searchParams.delete('category');
+    if (state.category !== 'tab') url.searchParams.set('category', state.category); else url.searchParams.delete('category');
     if (state.chartView === 'winners') url.searchParams.set('view', 'winners'); else url.searchParams.delete('view');
     history.replaceState(null, '', url);
   } catch { /* ignore history errors */ }
@@ -262,6 +262,7 @@ function modalCardMarkup(run) {
           </div>
           <p class="furthest"><b>${Math.max(0, run.furthest_index + 1)}/10</b> ${esc(milestoneLabel(run))}</p>
           ${modalStats(run)}
+          ${otherModeBlock(run)}
           ${facts([['Prompt', run.prompt_version], ['Route', run.execution_route], ['Run date', formatDay(runDay(run))]])}
           ${run.caveat ? `<p class="run-caveat"><b>CAVEAT</b> ${esc(run.caveat)}</p>` : ''}
           <div class="modal-actions">
@@ -500,7 +501,7 @@ function flipCard(cardEl) {
   }
 }
 function openModal(run, triggerEl) {
-  lastFocused = triggerEl || document.activeElement;
+  if (!$('run-modal').open) lastFocused = triggerEl || document.activeElement;
   const peers = [...state.runs.filter(other => categoryOf(other) === categoryOf(run))].sort(rankSort);
   const rankInfo = computeRankMeta(peers).get(run) || { label: '?' };
   const chrome = $('modal-chrome');
@@ -510,7 +511,7 @@ function openModal(run, triggerEl) {
   $('modal-content').scrollTop = 0;
   $('run-modal').showModal();
   const focusBtn = $('modal-content').querySelector('.card-front [data-replay="flip"]');
-  if (focusBtn) focusBtn.focus();
+  if (focusBtn) focusBtn.focus({ preventScroll: true });
 }
 
 /* ---- Board Data & Rendering ---- */
@@ -752,6 +753,7 @@ function renderCardGrid(data, announce = false) {
           <div><div class="kv-label">Run cost</div><div class="kv-value ${isLocal(run) ? 'free' : ''}" ${costMissing ? 'title="Pricing unavailable / unmetered"' : ''}>${estMark(run)}${priceText(run)}</div></div>
         </div>
         <div class="pips ${done ? 'won' : ''}" title="${Math.max(0, run.furthest_index + 1)} of 10 milestones reached" aria-hidden="true">${pips}</div>
+        ${otherModeLine(run)}
       </div>
       <div class="foot ${done ? 'won' : ''}">
         <span class="foot-stop">${done ? ICO_BADGE : ICO_PIN}${esc(stopLabel(run))}</span>
@@ -768,7 +770,8 @@ function buildCategoryTabs() {
   };
   const catShortNames = { tab: 'TAB · Assisted', rvb: 'RVB · Vision' };
   $('categories').innerHTML = ['tab', 'rvb'].map(cat =>
-    `<button type="button" class="seg-btn" data-category="${cat}" aria-pressed="${state.category === cat}"><span class="seg-full-lbl">${categoryNames[cat]}</span><span class="seg-short-lbl">${catShortNames[cat]}</span> <span class="seg-count">(${counts[cat]})</span></button>`).join('');
+    `<button type="button" class="seg-btn" data-category="${cat}" aria-pressed="${state.category === cat}"><span class="seg-full-lbl">${categoryNames[cat]}</span><span class="seg-short-lbl">${catShortNames[cat]}</span> <span class="seg-count">(${counts[cat]})</span></button>`).join('')
+    + `<button type="button" class="seg-btn" data-category="compare" aria-pressed="${state.category === 'compare'}">Compare <span class="seg-count">(${pairedModels().length})</span></button>`;
 }
 
 function syncCategoryAndViewState() {
@@ -783,6 +786,11 @@ function syncCategoryAndViewState() {
 let cachedBoardData = null;
 function renderAll(rebuildFilters = true) {
   syncCategoryAndViewState();
+  const comparing = state.category === 'compare';
+  if (!comparing) state.lastBoard = state.category;
+  $('share-frame').hidden = comparing; $('cards').hidden = comparing; $('compare').hidden = !comparing;
+  document.querySelectorAll('.bar-right, .below-bar').forEach(el => { el.style.display = comparing ? 'none' : ''; });
+  if (comparing) { renderCompare(); return; }
   cachedBoardData = computeBoardData();
   renderShareFrame(cachedBoardData);
   if (rebuildFilters) buildFilterChrome(cachedBoardData);
@@ -826,12 +834,12 @@ function drawPixelTrainerCanvas(ctx, x, y, scale, capColor) {
   rect(9, 40, 6, 6, '#243e50'); rect(20, 40, 6, 6, '#243e50');
 }
 
-async function buildShareCanvas() {
+async function buildShareCanvas(snap = boardSnapshot()) {
   if (document.fonts && document.fonts.ready) await document.fonts.ready;
-  const data = computeBoardData();
+  const data = snap.data;
   const { ranked, rankMeta, winners, short, nameCounts, latestDay, fastest, cheapest, bestLocal, medianWin, passPct } = data;
-  const winnersOnly = state.chartView === 'winners';
-  const cat = state.category;
+  const winnersOnly = snap.view === 'winners';
+  const cat = snap.cat;
 
   const scale = 2;
   const W = 1080;
@@ -1168,9 +1176,10 @@ function showToast(msg) {
 
 $('btn-download-png').addEventListener('click', async () => {
   try {
-    const canvas = await buildShareCanvas();
+    const snap = boardSnapshot();
+    const canvas = await buildShareCanvas(snap);
     const link = document.createElement('a');
-    link.download = `pokebench-${state.category}-${state.chartView}.png`;
+    link.download = `pokebench-${snap.cat}-${snap.view}.png`;
     link.href = canvas.toDataURL('image/png');
     link.click();
     showToast('Saved 2x PNG!');
@@ -1202,7 +1211,7 @@ document.querySelector('.page').addEventListener('click', e => {
     state.filter = 'all'; state.stop = 'all'; state.query = ''; $('search-input').value = '';
     syncUrl();
     renderAll(true);
-    $('announcer').textContent = `Switched to ${categoryNames[state.category]}.`;
+    $('announcer').textContent = `Switched to ${categoryNames[state.category] || 'TAB vs RVB comparison'}.`;
   } else if (viewBtn) {
     state.chartView = viewBtn.dataset.view;
     syncUrl();
@@ -1303,3 +1312,148 @@ async function pollLive() {
 pollLive();
 setInterval(pollLive, 60000);
 loadRuns();
+
+
+/* ---- TAB vs RVB ---- */
+const MARK = {
+  tab: '<i class="mk mk-tab" aria-hidden="true"></i>',
+  rvb: '<i class="mk mk-rvb" aria-hidden="true"></i>'
+};
+const betterRun = (a, b) => a.furthest_index !== b.furthest_index ? a.furthest_index > b.furthest_index
+  : isWon(a) ? a.turns_used < b.turns_used : furthestTurn(a) < furthestTurn(b);
+function boardSnapshot() {   // the board a PNG export shows; Compare has no poster, so use the last board
+  const cat = state.category === 'compare' ? state.lastBoard || 'tab' : state.category;
+  const prev = state.category; state.category = cat;
+  const data = computeBoardData(); state.category = prev;
+  return { cat, view: state.chartView, data };
+}
+const otherCat = run => categoryOf(run) === 'tab' ? 'rvb' : 'tab';
+function bestByModel() {   // best run per model per category, by the board's own ranking
+  const m = new Map();
+  for (const r of state.runs) {
+    const k = modelName(r), c = categoryOf(r), e = m.get(k) || {};
+    if (!e[c] || betterRun(r, e[c])) e[c] = r;
+    m.set(k, e);
+  }
+  return m;
+}
+const pairedModels = () => [...bestByModel().entries()].filter(([, e]) => e.tab && e.rvb).map(([name, e]) => ({ name, tab: e.tab, rvb: e.rvb }));
+const stopTurn = r => isWon(r) ? r.turns_used : furthestTurn(r);
+function resultWords(r) {
+  if (isWon(r)) return { stop: 'Beat Brock', turn: `turn ${fmtNum(r.turns_used)}` };
+  if (r.furthest_index < 0) return { stop: 'No milestone', turn: `${fmtNum(r.turns_used)} turns` };
+  return { stop: stopLabel(r), turn: `turn ${fmtNum(furthestTurn(r))}` };
+}
+
+function otherModeLine(run) {
+  const oc = otherCat(run), o = bestByModel().get(modelName(run))?.[oc];
+  if (!o) return `<div class="t-other none">${MARK[oc]}<span class="t-other-cat">${categoryShort[oc]}</span><span>no ranked run</span></div>`;
+  const w = resultWords(o);
+  return `<div class="t-other">${MARK[oc]}<span class="t-other-cat">${categoryShort[oc]}</span><span class="t-other-stop">${esc(w.stop)}</span><span class="t-other-turn">${esc(w.turn)}</span></div>`;
+}
+
+function otherModeBlock(run) {
+  const c = categoryOf(run), oc = otherCat(run), o = bestByModel().get(modelName(run))?.[oc];
+  if (!o) return '';
+  const turns = r => Object.fromEntries(ladder(r).map(m => [m.key, m.turn]));
+  const a = turns(run), b = turns(o);
+  const rows = milestoneList.filter(m => finite(a[m.key]) || finite(b[m.key]))
+    .map(m => `<tr><td>${esc(m.label)}</td><td>${finite(a[m.key]) ? fmtNum(a[m.key]) : '–'}</td><td>${finite(b[m.key]) ? fmtNum(b[m.key]) : '–'}</td></tr>`).join('');
+  const w = resultWords(o);
+  return `<section class="other-mode" aria-label="Same model in ${categoryShort[oc]}">
+    <h4>Same model, other mode</h4>
+    <p class="om-result">${MARK[oc]}<b>${categoryShort[oc]}</b> ${esc(w.stop)} <span>${esc(w.turn)}</span></p>
+    <table class="om-table"><thead><tr><th>Milestone · turn reached</th><th>${MARK[c]}${categoryShort[c]}</th><th>${MARK[oc]}${categoryShort[oc]}</th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="om-note">RVB has no text-skip macro, so dialog and battle text take more presses. Turn gaps are mostly text boxes, not skill.</p>
+    <button type="button" class="modal-btn secondary" data-uid="${esc(o.uid)}" data-swap-run>Open the ${categoryShort[oc]} run</button>
+  </section>`;
+}
+
+let compareSelected = null, compareExpanded = false;
+function renderCompare() {
+  const pairs = pairedModels();
+  const dual = pairs.filter(p => isWon(p.tab) && isWon(p.rvb)).sort((a, b) => (b.rvb.turns_used - b.tab.turns_used) - (a.rvb.turns_used - a.tab.turns_used));
+  const rest = pairs.filter(p => !(isWon(p.tab) && isWon(p.rvb)))
+    .sort((a, b) => Math.max(b.tab.furthest_index, b.rvb.furthest_index) - Math.max(a.tab.furthest_index, a.rvb.furthest_index) || a.name.localeCompare(b.name));
+  const x = t => `${Math.min(100, (t / 1000) * 100)}%`;
+  const fasterRvb = dual.filter(p => p.rvb.turns_used < p.tab.turns_used).map(p => p.name);
+
+  const dumb = dual.map(p => {
+    const t = p.tab.turns_used, v = p.rvb.turns_used, gap = v - t, close = Math.abs(gap) < 40;
+    return `<button type="button" class="cmp-row" data-uid="${esc(p.tab.uid)}" aria-label="${esc(p.name)}: TAB ${fmtNum(t)} turns, RVB ${fmtNum(v)} turns. Open the TAB run">
+      <span class="cmp-name">${esc(p.name)}</span>
+      <span class="cmp-track">
+        <span class="cmp-link" style="left:${x(Math.min(t, v))};width:calc(${x(Math.abs(gap))})"></span>
+        <span class="cmp-pt ${close ? 'up' : ''}" style="left:${x(t)}">${MARK.tab}</span>
+        <span class="cmp-pt ${close ? 'down' : ''}" style="left:${x(v)}">${MARK.rvb}</span>
+      </span>
+      <span class="cmp-num">${fmtNum(t)}</span><span class="cmp-num">${fmtNum(v)}</span>
+      <span class="cmp-num cmp-gap">${gap > 0 ? '+' : gap < 0 ? '−' : ''}${fmtNum(Math.abs(gap))}</span>
+    </button>`;
+  }).join('');
+
+  const cols = [{ label: 'No milestone', short: 'None' }, ...milestoneList.map(m => ({ label: m.label, short: m.tick }))];
+  const col = r => r.furthest_index + 1;   // 0 = no milestone
+  const gridRow = (p, cls = '') => {
+    const a = col(p.tab), b = col(p.rvb), lo = Math.min(a, b), hi = Math.max(a, b);
+    return `<button type="button" class="ck-row ${cls} ${compareSelected === p.name ? 'is-sel' : ''}" data-pick="${esc(p.name)}" aria-pressed="${compareSelected === p.name}"
+      aria-label="${esc(p.name)}: TAB ${esc(isWon(p.tab) ? 'beat Brock' : milestoneLabel(p.tab))}, RVB ${esc(isWon(p.rvb) ? 'beat Brock' : milestoneLabel(p.rvb))}">
+      <span class="ck-name">${esc(p.name)}</span>
+      <span class="ck-cells">${cols.map((_, i) => `<span class="ck-cell">${i === a && i === b ? MARK.tab + MARK.rvb : i === a ? MARK.tab : i === b ? MARK.rvb : '<i class="ck-dot"></i>'}</span>`).join('')}
+        ${hi > lo ? `<span class="ck-link" style="left:calc(${(lo + .5) / cols.length * 100}%);width:calc(${(hi - lo) / cols.length * 100}%)"></span>` : ''}</span>
+    </button>`;
+  };
+  const sel = pairs.find(p => p.name === compareSelected) || rest[0];
+  const selSide = (r, c) => { const w = resultWords(r); return `<div class="ck-sel-side">${MARK[c]}<b>${categoryShort[c]}</b><strong>${esc(isWon(r) ? 'Beat Brock' : milestoneLabel(r))}</strong><span>${esc(w.turn)}${isWon(r) ? '' : ` · capped at ${fmtNum(r.budget_turns || 1000)}`}</span><button type="button" class="text-button" data-uid="${esc(r.uid)}">Open run →</button></div>`; };
+
+  $('compare').innerHTML = `
+    <div class="cmp-block">
+      <div class="cmp-head">
+        <div><p class="cmp-kicker">Pokémon Red / finish times</p><h2>Turns to beat Brock</h2>
+          <p class="cmp-sub">${dual.length} models beat Brock in both modes. A shorter run finishes farther left.</p></div>
+        <div class="cmp-stat"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#art-badge"/></svg><b>${dual.length} / ${pairs.length}</b><span>paired models cleared Brock in both modes</span></div>
+      </div>
+      <div class="cmp-legend"><span>${MARK.tab}<b>TAB</b> Tool assisted</span><span>${MARK.rvb}<b>RVB</b> Raw vision + buttons</span><span class="cmp-sort">Sorted by turn gap</span></div>
+      <div class="cmp-table">
+        <div class="cmp-row cmp-axis"><span class="cmp-name">Model</span><span class="cmp-track">${[0, 250, 500, 750, 1000].map(v => `<span class="cmp-tick" style="left:${x(v)}">${fmtNum(v)}</span>`).join('')}</span><span class="cmp-num">TAB</span><span class="cmp-num">RVB</span><span class="cmp-num">RVB − TAB</span></div>
+        ${dumb}
+      </div>
+      <p class="cmp-note">${fasterRvb.length ? `<b>${esc(fasterRvb.join(' and '))}</b> beat Brock faster with only the screen. ` : ''}RVB has no text-skip macro, so most of a gap is dialog and battle text, not skill.</p>
+    </div>
+
+    <div class="cmp-block">
+      <div class="cmp-head"><div><p class="cmp-kicker">Kanto / checkpoint comparison</p><h2>Where did each run stop?</h2>
+        <p class="cmp-sub">Each row is one model. The two markers show its furthest checkpoint in each mode.</p></div></div>
+      <div class="ck-grid">
+        <div class="ck-row ck-axis"><span class="ck-name">Furthest milestone</span><span class="ck-cells">${cols.map((c, i) => `<span class="ck-cell" title="${esc(c.label)}">${i === cols.length - 1 ? '<svg class="ck-ico" viewBox="0 0 32 32" aria-hidden="true"><use href="#art-badge"/></svg>' : ''}${esc(c.short)}</span>`).join('')}</span></div>
+        <button type="button" class="ck-row ck-group" data-toggle-dual aria-expanded="${compareExpanded}">
+          <span class="ck-name">${dual.length} dual finishers <span class="ck-chev">${compareExpanded ? '▴' : '▾'}</span></span>
+          <span class="ck-cells">${cols.map((_, i) => `<span class="ck-cell">${i === cols.length - 1 ? MARK.tab + MARK.rvb : '<i class="ck-dot"></i>'}</span>`).join('')}</span>
+        </button>
+        ${compareExpanded ? dual.map(p => gridRow(p, 'ck-sub')).join('') : ''}
+        ${rest.map(p => gridRow(p)).join('')}
+      </div>
+      ${sel ? `<div class="ck-sel"><div class="ck-sel-name"><p class="cmp-kicker">Selected model</p><strong>${esc(sel.name)}</strong></div>${selSide(sel.tab, 'tab')}${selSide(sel.rvb, 'rvb')}</div>` : ''}
+    </div>
+    <p class="cmp-foot">${pairs.length} paired models · ${bestByModel().size - pairs.length} more ranked in one mode only</p>`;
+}
+
+$('compare').addEventListener('click', e => {
+  const t = e.target.closest('[data-toggle-dual]');
+  const pick = e.target.closest('[data-pick]');
+  const rerender = sel => {   // keep keyboard focus and the grid's horizontal scroll across the re-render
+    const sx = $('compare').querySelector('.ck-grid')?.scrollLeft || 0;
+    renderCompare();
+    const grid = $('compare').querySelector('.ck-grid'); if (grid) grid.scrollLeft = sx;
+    $('compare').querySelector(sel)?.focus({ preventScroll: true });
+  };
+  if (t) { compareExpanded = !compareExpanded; rerender('[data-toggle-dual]'); }
+  else if (pick && !e.target.closest('[data-uid]')) { compareSelected = pick.dataset.pick; rerender(`[data-pick="${CSS.escape(pick.dataset.pick)}"]`); }
+});
+
+$('run-modal').addEventListener('click', e => {   // "Open the RVB/TAB run" inside the popup
+  const b = e.target.closest('[data-swap-run]');
+  if (!b) return;
+  const run = state.runs.find(r => r.uid === b.dataset.uid);
+  if (run) openModal(run, b);
+});
