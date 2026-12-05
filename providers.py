@@ -185,21 +185,19 @@ class Provider(ABC):
                 # and a streamed response has not fetched it yet.
                 response.content
                 response.raise_for_status()
-            # Set unconditionally. SSE is UTF-8 by specification, but requests derives the
-            # encoding from the header, and get_encoding_from_headers answers ISO-8859-1 for any
-            # text/* type that omits a charset. That is truthy, so falling back only when it is
-            # empty would silently decode UTF-8 as Latin-1: still valid JSON, still a parseable
-            # plan, but every accented character mangled in the thought text the overlay renders.
-            response.encoding = "utf-8"
-            # delimiter given explicitly: without it, iter_lines uses str.splitlines(), which
-            # also breaks on U+2028, U+2029 and U+0085. Those are legal raw inside a JSON string,
-            # and one in the thought text cut the frame mid-string: the remainder no longer
-            # started with "data:", so it was dropped, and the head failed to parse.
-            for line in response.iter_lines(decode_unicode=True, delimiter="\n"):
-                # Before the blank/comment skip, so keepalive frames cannot hold the call open.
+            for line in _iter_sse_lines(
+                response,
+                deadline=deadline,
+                max_call_s=self.max_call_s,
+                max_call_chars=self.max_call_chars,
+                on_expired=lambda: _call_expired(self.max_call_s, "".join(content), "".join(reasoning)),
+                on_overrun=lambda n: _stream_overrun(self.max_call_chars, delivered + n,
+                                                     "".join(content), "".join(reasoning)),
+            ):
+                # Also re-checked per line so keepalive/comment frames within a single chunk
+                # cannot hold the call open past max_call_s.
                 if time.monotonic() > deadline:
                     raise _call_expired(self.max_call_s, "".join(content), "".join(reasoning))
-                line = line.rstrip("\r")
                 # Blank separators, and comment frames like OpenRouter's ": OPENROUTER PROCESSING"
                 if not line or line.startswith(":") or not line.startswith("data:"):
                     continue
@@ -239,6 +237,35 @@ class Provider(ABC):
         # The model the backend says served the call; subscription routes record it on the summary.
         return {"choices": [{"message": message, "finish_reason": finish_reason}], "usage": usage,
                 "model": served}
+
+
+def _iter_sse_lines(response, *, deadline: float, max_call_s: float, max_call_chars: int,
+                    pending_limit: int | None = None,
+                    on_expired=None, on_overrun=None):
+    """Yield UTF-8 SSE lines from a streamed response in 512-byte chunks with wall-clock and
+    unterminated-line bounds.
+
+    Chunks rather than response.iter_lines(): iter_lines buffers an unfinished line until a
+    newline arrives, bypassing max_call_s and max_call_chars, and without delimiter="\\n"
+    splits on U+2028/U+2029/U+0085 inside JSON strings. Set response.encoding unconditionally
+    because requests defaults charset-less text/* headers to ISO-8859-1.
+    """
+    response.encoding = "utf-8"
+    limit = max_call_chars if pending_limit is None else pending_limit
+    pending = ""
+    for chunk in itertools.chain(response.iter_content(chunk_size=512, decode_unicode=True), [None]):
+        if time.monotonic() > deadline:
+            raise (on_expired() if on_expired else _call_expired(max_call_s, "", ""))
+        if chunk is None:
+            if pending:
+                yield pending.rstrip("\r")
+            return
+        *lines, pending = (pending + chunk).split("\n")
+        if len(pending) > limit:
+            raise (on_overrun(len(pending)) if on_overrun
+                   else _stream_overrun(max_call_chars, len(pending), "", ""))
+        for line in lines:
+            yield line.rstrip("\r")
 
 
 def _call_expired(limit: float, content: str, reasoning: str) -> TimeoutError:
@@ -733,41 +760,31 @@ class GoogleProvider(Provider):
             if not response.ok:
                 response.content          # fetch the error body: the turn loop reads exc.response.text
                 response.raise_for_status()
-            response.encoding = "utf-8"   # SSE is UTF-8; requests would guess Latin-1 for text/*
-            # Chunks, not iter_lines: iter_lines holds an unfinished line until its newline
-            # arrives, so a stream that never sends one could neither be timed out nor
-            # size-checked, and its buffer would grow without limit. Reading chunks lets both
-            # bounds run on every read, and `pending` (the unfinished line) is capped too.
-            # 512 is the chunk size iter_lines itself reads with, so frames surface just as fast.
-            pending = ""
-            for chunk in itertools.chain(response.iter_content(chunk_size=512, decode_unicode=True), [None]):
-                if time.monotonic() > deadline:
-                    raise _call_expired(self.max_call_s, "".join(text), "".join(thoughts))
-                if chunk is None:
-                    lines, pending = [pending], ""     # end of stream: a last line with no newline
-                else:
-                    *lines, pending = (pending + chunk).split("\n")
-                    if len(pending) > self.max_call_chars:
-                        raise _stream_overrun(self.max_call_chars, delivered + len(pending),
-                                              "".join(text), "".join(thoughts))
-                for line in lines:
-                    line = line.rstrip("\r")
-                    if not line.startswith("data:"):
-                        continue
-                    frame = json.loads(line[5:].strip())
-                    if frame.get("error"):
-                        raise _stream_error(frame["error"])
-                    feedback = frame.get("promptFeedback") or feedback
-                    usage.update(frame.get("usageMetadata") or {})
-                    for candidate in (frame.get("candidates") or [])[:1]:
-                        seen = True
-                        finish = candidate.get("finishReason") or finish
-                        for part in (candidate.get("content") or {}).get("parts") or []:
-                            piece = part.get("text") or ""
-                            (thoughts if part.get("thought") else text).append(piece)
-                            delivered += len(piece)
-                    if delivered > self.max_call_chars:
-                        raise _stream_overrun(self.max_call_chars, delivered, "".join(text), "".join(thoughts))
+            for line in _iter_sse_lines(
+                response,
+                deadline=deadline,
+                max_call_s=self.max_call_s,
+                max_call_chars=self.max_call_chars,
+                on_expired=lambda: _call_expired(self.max_call_s, "".join(text), "".join(thoughts)),
+                on_overrun=lambda n: _stream_overrun(self.max_call_chars, delivered + n,
+                                                     "".join(text), "".join(thoughts)),
+            ):
+                if not line.startswith("data:"):
+                    continue
+                frame = json.loads(line[5:].strip())
+                if frame.get("error"):
+                    raise _stream_error(frame["error"])
+                feedback = frame.get("promptFeedback") or feedback
+                usage.update(frame.get("usageMetadata") or {})
+                for candidate in (frame.get("candidates") or [])[:1]:
+                    seen = True
+                    finish = candidate.get("finishReason") or finish
+                    for part in (candidate.get("content") or {}).get("parts") or []:
+                        piece = part.get("text") or ""
+                        (thoughts if part.get("thought") else text).append(piece)
+                        delivered += len(piece)
+                if delivered > self.max_call_chars:
+                    raise _stream_overrun(self.max_call_chars, delivered, "".join(text), "".join(thoughts))
         finally:
             response.close()
         body = {"usageMetadata": usage}
