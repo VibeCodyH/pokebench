@@ -1,0 +1,149 @@
+{
+  "run_id": "qwen4-35b-a3b-20261204_023702-8shc3y1v",
+  "category": "tab",
+  "model": "qwen4-35b-a3b",
+  "display_name": "Qwen4 35B-A3B",
+  "provider": "llamacpp",
+  "family": "qwen",
+  "run_name": "qwen4-35b-a3b-20261204_023701",
+  "prompt_version": "v22",
+  "prompt_sha": "075673bd4fa5a025",
+  "harness_version": 2,
+  "harness_git_sha": "e3ba1ab",
+  "harness_files_sha": "be0692a78f04a62c",
+  "max_output_tokens": 8192,
+  "execution_route": "llamacpp-local",
+  "think_level": "high",
+  "num_ctx": 65536,
+  "temperature": null,
+  "allowed_actions": [
+    "a_until_dialog_end",
+    "hold_a_30",
+    "press_a",
+    "press_b",
+    "press_select",
+    "press_start",
+    "wait_60",
+    "walk_down",
+    "walk_left",
+    "walk_right",
+    "walk_up"
+  ],
+  "run_date": "2026-12-05",
+  "model_release_date": "2026-12-03",
+  "model_params": "35B",
+  "quant": "UD-Q4_K_M",
+  "artifacts": {
+    "log": "log.jsonl",
+    "save_state": "qwen4-35b-a3b-20261204_023702-8shc3y1v-auto"
+  },
+  "notes": "Viridian Forest (2,30), in battle vs Weedle; Charmander L11 19/33, bag = 9 balls only (no antidote now - avoid poison). After battle: go back east to main path (x~17-18) and north through forest to its north exit -> Route 3/Pewter/Mt. Moon route. Gym leader Brock is 1st badge; need Pewter via Mt. Moon. Battle menu pattern: a_until_dialog_end stops at menu, press_a=FIGHT, walk_down x2=Ember, press_a.",
+  "budget_turns": 1000,
+  "turns_used": 1000,
+  "termination_reason": "budget",
+  "wall_time_s": 100830.3,
+  "active_time_s": 59937.1,
+  "tokens_in": 15752383,
+  "tokens_out": 2323254,
+  "tokens_cache_write": 0,
+  "tokens_cache_read": 0,
+  "failed_attempts": {
+    "count": 207,
+    "prompt": 3685201,
+    "completion": 1622016,
+    "seconds": 40893.1
+  },
+  "cost_usd": 0.0,
+  "youtube_url": null,
+  "timestamp": "20261205_200631",
+  "blackouts": [],
+  "milestones": [
+    {
+      "key": "left_house",
+      "label": "Left the house",
+      "turn": 15
+    },
+    {
+      "key": "got_starter",
+      "label": "Got a starter",
+      "turn": 20
+    },
+    {
+      "key": "route_1",
+      "label": "Reached Route 1",
+      "turn": 45
+    },
+    {
+      "key": "viridian_city",
+      "label": "Reached Viridian City",
+      "turn": 114
+    },
+    {
+      "key": "got_parcel",
+      "label": "Got Oak's Parcel",
+      "turn": 599
+    },
+    {
+      "key": "got_pokedex",
+      "label": "Got the Pok\u00e9dex",
+      "turn": 719
+    },
+    {
+      "key": "viridian_forest",
+      "label": "Entered Viridian Forest",
+      "turn": 911
+    }
+  ],
+  "furthest_key": "viridian_forest",
+  "furthest_label": "Entered Viridian Forest",
+  "furthest_index": 6,
+  "beat_brock": false,
+  "presses_used": 5473,
+  "milestone_presses": {
+    "left_house": 81,
+    "got_starter": 141,
+    "route_1": 257,
+    "viridian_city": 586,
+    "got_parcel": 3246,
+    "got_pokedex": 3886,
+    "viridian_forest": 4877
+  },
+  "presses_exact": true,
+  "resumes": [
+    {
+      "turn": 43,
+      "timestamp": "20261204_034215",
+      "prior_termination": "interrupted",
+      "harness_git_sha": "e3ba1ab",
+      "harness_files_sha": "be0692a78f04a62c"
+    },
+    {
+      "turn": 125,
+      "timestamp": "20261204_062154",
+      "prior_termination": "interrupted",
+      "harness_git_sha": "e3ba1ab",
+      "harness_files_sha": "be0692a78f04a62c"
+    },
+    {
+      "turn": 125,
+      "timestamp": "20261204_064349",
+      "prior_termination": "interrupted",
+      "harness_git_sha": "e3ba1ab",
+      "harness_files_sha": "be0692a78f04a62c"
+    },
+    {
+      "turn": 147,
+      "timestamp": "20261204_073341",
+      "prior_termination": "interrupted",
+      "harness_git_sha": "e3ba1ab",
+      "harness_files_sha": "be0692a78f04a62c"
+    },
+    {
+      "turn": 540,
+      "timestamp": "20261205_125503",
+      "prior_termination": "provider_error",
+      "harness_git_sha": "e3ba1ab",
+      "harness_files_sha": "be0692a78f04a62c"
+    }
+  ]
+}
