@@ -30,10 +30,12 @@ def finished(run):
 
 
 def category(run):
-    # Summaries written before RVB existed carry no category; they are all TAB. A category that
-    # is not a string matches no board.
-    value = run.get("category") or "tab"
-    return value if isinstance(value, str) else None
+    # Summaries written before RVB existed carry no category key; they are all TAB.
+    # A present category that is not a nonempty string matches no board.
+    if "category" not in run:
+        return "tab"
+    value = run["category"]
+    return value if isinstance(value, str) and value else None
 
 
 def prompt_number(run):
