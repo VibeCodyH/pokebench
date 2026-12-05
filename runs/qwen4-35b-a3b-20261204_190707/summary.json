@@ -1,0 +1,81 @@
+{
+  "run_id": "qwen4-35b-a3b-20261204_190707",
+  "model": "qwen4:35b-a3b",
+  "provider": "ollama-local",
+  "family": "qwen",
+  "run_name": "qwen4-35b-a3b rtx4090",
+  "in_game_name": "RED",
+  "rival_name": "GARY",
+  "prompt_version": "v22",
+  "prompt_sha": "075673bd4fa5a025",
+  "harness_version": 2,
+  "execution_route": "ollama-local",
+  "harness_git_sha": "582b144",
+  "harness_files_sha": "24545a36eb92e442",
+  "frames_saved": true,
+  "think_level": "high",
+  "num_ctx": 65536,
+  "temperature": 0.6,
+  "num_predict": null,
+  "allowed_actions": [
+    "a_until_dialog_end",
+    "hold_a_30",
+    "press_a",
+    "press_b",
+    "press_select",
+    "press_start",
+    "wait_60",
+    "walk_down",
+    "walk_left",
+    "walk_right",
+    "walk_up"
+  ],
+  "run_date": "2026-12-05",
+  "model_release_date": null,
+  "model_params": "27B",
+  "quant": "Q4_K_M",
+  "artifacts": {
+    "log": "log.jsonl",
+    "save_state": "qwen4-35b-a3b-20261204_190707"
+  },
+  "notes": "Route 1 (17,13), in battle vs wild Rattata L3. Squirtle L9 (Tackle,Tail Whip,Bubble), 24/29 HP. Plan: win battle, head south through Route 1 toward Mt. Moon entrance. Money $3175, 0 badges.",
+  "budget_turns": 1000,
+  "turns_used": 1000,
+  "wall_time_s": 48662.8,
+  "tokens_in": 2208081,
+  "tokens_out": 5477165,
+  "acted_turns": 994,
+  "actions_total": 4243,
+  "avg_actions_per_turn": 4.27,
+  "a_until_presses_total": 729,
+  "model_errors": 0,
+  "cost_usd": 0.0,
+  "youtube_url": null,
+  "timestamp": "20261205_083810",
+  "milestones": [
+    {
+      "key": "left_house",
+      "label": "Left the house",
+      "turn": 27
+    },
+    {
+      "key": "got_starter",
+      "label": "Got a starter",
+      "turn": 84
+    },
+    {
+      "key": "route_1",
+      "label": "Reached Route 1",
+      "turn": 130
+    },
+    {
+      "key": "viridian_city",
+      "label": "Reached Viridian City",
+      "turn": 161
+    }
+  ],
+  "furthest_key": "viridian_city",
+  "furthest_label": "Reached Viridian City",
+  "furthest_index": 3,
+  "beat_brock": false
+}
