@@ -3,6 +3,18 @@
 # Unverified rates/dates are null on purpose: an honest unknown beats a fabricated number.
 # cost() returns null when rates are null, so the run records cost_usd: null.
 models:
+  - key: "qwen4:35b-a3b"
+    provider: ollama
+    api_model_id: "qwen4:35b-a3b"
+    display_name: "Qwen4-35B-A3B"
+    family: qwen
+    params: "35B-A3B" # 35B total, 3B active (MoE), plus a 20B n-gram embedding and a 2B MTP layer
+    quant: "Q4_K_M" # from ollama show
+    context: 65536 # Same harness context as the other local runs.
+    think: high
+    release_date: "2026-12-03"
+    input_cost_per_mtok: 0.0 # local inference: genuinely free
+    output_cost_per_mtok: 0.0
   - key: "qwen3.8:27b"
     provider: ollama
     api_model_id: "qwen3.8:27b"
