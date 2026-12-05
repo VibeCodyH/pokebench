@@ -83,6 +83,11 @@ def main(root=None):
             unfinished += 1
             continue
         run["category"] = category(run)
+        # display.json next to a summary corrects a shown field without touching the receipt
+        # (e.g. model_params written by a default instead of the models.yaml row).
+        display = path.parent / "display.json"
+        if display.exists():
+            run.update(json.loads(display.read_text(encoding="utf-8")))
         runs.append(run)
 
     def furthest_turn(run):
