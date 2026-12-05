@@ -1102,20 +1102,25 @@ class VertexClaudeTests(unittest.TestCase):
                 self.providers.VertexAnthropicProvider("claude-fable-5-1")
         self.assertIn("GOOGLE_CLOUD_PROJECT", str(caught.exception))
 
-    def test_the_fable_row_is_capped_the_way_astra_is(self):
-        """claude-opus-5 ran uncapped at 798 output tokens a turn and cost $16.94 for 283
-        turns. This row is the fix for that, so the cap is the thing worth pinning."""
+    def test_the_fable_row_carries_the_rvb4_shape(self):
+        """Matches claude-fable-5-1 (200K history, 32000 default output limit, $0.25/M cache
+        reads, global endpoint with no 10% regional premium)."""
         config = Path(runner.__file__).resolve().parent / "models.yaml"
         row = next(m for m in runner.yaml.safe_load(config.read_text())["models"]
                    if m["key"] == "vertex-claude-fable-5-1")
         self.assertEqual(row["provider"], "vertex")
         self.assertEqual(row["api_model_id"], "claude-fable-5-1")
         self.assertEqual(row["thinking_style"], "adaptive")
-        self.assertEqual(row["max_output_tokens"], 4000)
+        self.assertEqual(row["context"], 200000)
+        self.assertNotIn("max_output_tokens", row)
         self.assertEqual((row["input_cost_per_mtok"], row["output_cost_per_mtok"]), (10.0, 50.0))
+        self.assertEqual(row["cache_read_cost_per_mtok"], 0.25)
         self.assertNotIn("region", row)          # global: no 10% regional premium
         with patch.dict("os.environ", {"GOOGLE_CLOUD_PROJECT": "p"}):
-            self.assertEqual(runner.make_provider(row).thinking_style, "adaptive")
+            provider = runner.make_provider(row)
+        self.assertEqual(provider.thinking_style, "adaptive")
+        self.assertEqual(provider.max_tokens, 32000)
+        self.assertEqual(provider.cache_read_cost_per_mtok, 0.25)
 
     def test_the_first_party_fable_row_carries_the_same_caps(self):
         """The row that can actually run today: Google gives this project zero partner-model
@@ -1127,12 +1132,14 @@ class VertexClaudeTests(unittest.TestCase):
         self.assertEqual(first["provider"], "anthropic")
         for field in ("api_model_id", "context", "think", "thinking_style",
                       "max_output_tokens", "max_call_s",
-                      "input_cost_per_mtok", "output_cost_per_mtok"):
+                      "input_cost_per_mtok", "output_cost_per_mtok",
+                      "cache_read_cost_per_mtok"):
             with self.subTest(field=field):
-                self.assertEqual(first[field], vertex[field])
+                self.assertEqual(first.get(field), vertex.get(field))
         with patch.dict("os.environ", {"ANTHROPIC_API_KEY": "test"}):
             provider = runner.make_provider(first)
-        self.assertEqual(provider.max_tokens, 4000)
+        self.assertEqual(provider.max_tokens, 32000)
+        self.assertEqual(provider.cache_read_cost_per_mtok, 0.25)
         self.assertTrue(provider.cache_system)   # $0.25/M cache hits are 2.5% of base input
 
 
@@ -1282,9 +1289,10 @@ class GoogleStreamTests(StreamParsingTests):
 
     def setUp(self):
         super().setUp()
+        row = dict(runner.load_model("gemini-4-carbon"), rates_valid_until=None)
         with patch.dict("os.environ", {"GOOGLE_API_KEY": "k", "GOOGLE_CLOUD_PROJECT": "p"}, clear=False):
             os.environ.pop("GEMINI_API_KEY", None)
-            self.google = runner.make_provider(runner.load_model("gemini-4-carbon"))
+            self.google = runner.make_provider(row)
         with open(self.FIXTURE, encoding="utf-8") as handle:
             self.capture = handle.read()
 
