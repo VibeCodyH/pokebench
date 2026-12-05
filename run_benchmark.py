@@ -45,18 +45,41 @@ from qwen_red import (
 )
 
 
-def load_model(model_key, registry_path=None):
-    """Load one registry row; context is the registry's alias for num_ctx."""
-    with open(registry_path or os.path.join(HERE, "models.yaml")) as source:
-        registry = yaml.safe_load(source)
-    rows = registry.get("models") if isinstance(registry, dict) else None
-    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
-        raise ValueError("models.yaml must contain a models list of mappings")
-    matches = [row for row in rows if row.get("key") == model_key]
-    if len(matches) != 1:
-        keys = ", ".join(str(row.get("key")) for row in rows)
-        raise ValueError(f"Expected one registry entry for {model_key!r}; available: {keys}")
-    model = dict(matches[0])
+HARNESS_CORE_FILES = (
+    "milestones.py",
+    "providers.py",
+    "run_benchmark.py",
+    "qwen_red.py",
+    "serve_live.py",
+    "categories.py",
+)
+HARNESS_OPTIONAL_FILES = (
+    "chatgpt_provider.py",
+    "chatgpt_auth.py",
+    "xai_auth.py",
+)
+HARNESS_FILES = HARNESS_CORE_FILES + HARNESS_OPTIONAL_FILES
+
+PROVIDER_ONLY_FIELDS = {
+    "thinking_style": frozenset({"anthropic", "vertex"}),
+    "cache_read_cost_per_mtok": frozenset({"anthropic", "vertex", "openrouter", "meta"}),
+    "openrouter_host": frozenset({"openrouter"}),
+    "long_prompt_tokens": frozenset({"anthropic", "vertex"}),
+    "long_prompt_rate_multiplier": frozenset({"anthropic", "vertex"}),
+    "project": frozenset({"vertex", "google"}),
+    "region": frozenset({"vertex", "google"}),
+}
+COMMON_MODEL_FIELDS = frozenset({
+    "key", "provider", "api_model_id", "display_name", "family", "params", "quant",
+    "context", "num_ctx", "think", "release_date", "input_cost_per_mtok",
+    "output_cost_per_mtok", "max_output_tokens", "timeout", "max_call_s",
+    "max_call_chars", "temperature", "structured_output", "rates_valid_until",
+})
+KNOWN_MODEL_FIELDS = COMMON_MODEL_FIELDS | frozenset(PROVIDER_ONLY_FIELDS)
+
+
+def _normalize_model(row, model_key):
+    model = dict(row)
     for field in ("provider", "api_model_id", "family"):
         if not isinstance(model.get(field), str) or not model[field].strip():
             raise ValueError(f"{model_key}: {field} must be a nonempty string")
@@ -67,15 +90,9 @@ def load_model(model_key, registry_path=None):
     model["num_ctx"] = model.get("num_ctx", model.get("context", NUM_CTX))
     if type(model["num_ctx"]) is not int or model["num_ctx"] <= 0:
         raise ValueError(f"{model_key}: context/num_ctx must be a positive integer")
-    # Optional cap on the model's own output. Absent or null means the adapter's default,
-    # which is 8192 for the hosted APIs; thinking models spend that on reasoning and get
-    # truncated mid-plan, so they need a bigger ceiling than the default.
     max_out = model.get("max_output_tokens")
     if max_out is not None and (type(max_out) is not int or max_out <= 0):
         raise ValueError(f"{model_key}: max_output_tokens must be a positive integer")
-    # Seconds of silence from the provider before the turn is failed and retried. Only the
-    # streamed OpenAI-compatible adapters make this a silence window; elsewhere it caps the
-    # whole call. Absent means the adapter default, which is deliberately generous.
     timeout = model.get("timeout")
     if timeout is not None and (type(timeout) not in (int, float)
                                 or not math.isfinite(timeout) or timeout <= 0):
@@ -90,6 +107,20 @@ def load_model(model_key, registry_path=None):
     if hasattr(release, "isoformat"):
         model["release_date"] = release.isoformat()
     return model
+
+
+def load_model(model_key, registry_path=None):
+    """Load one registry row; context is the registry's alias for num_ctx."""
+    with open(registry_path or os.path.join(HERE, "models.yaml")) as source:
+        registry = yaml.safe_load(source)
+    rows = registry.get("models") if isinstance(registry, dict) else None
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        raise ValueError("models.yaml must contain a models list of mappings")
+    matches = [row for row in rows if row.get("key") == model_key]
+    if len(matches) != 1:
+        keys = ", ".join(str(row.get("key")) for row in rows)
+        raise ValueError(f"Expected one registry entry for {model_key!r}; available: {keys}")
+    return _normalize_model(matches[0], model_key)
 
 
 def make_provider(model):
@@ -109,19 +140,16 @@ def make_provider(model):
     # OpenAI-shaped adapters only: skip the strict response_format on a backend that rejects it.
     if model.get("structured_output") is not None:
         opts["structured_output"] = bool(model["structured_output"])
-    # Anthropic-shaped only: which of the two mutually exclusive thinking request shapes this
-    # model accepts. The API 400s on the wrong one, so it is declared per row, not detected.
-    # "vertex" is in the set because it IS AnthropicProvider, just pointed at Google Cloud.
-    if model["provider"] in {"anthropic", "vertex"} and model.get("thinking_style") is not None:
+    if model["provider"] in PROVIDER_ONLY_FIELDS["thinking_style"] and model.get("thinking_style") is not None:
         opts["thinking_style"] = model["thinking_style"]
-    if model["provider"] in {"anthropic", "vertex", "openrouter", "meta"} and model.get("cache_read_cost_per_mtok") is not None:
+    if model["provider"] in PROVIDER_ONLY_FIELDS["cache_read_cost_per_mtok"] and model.get("cache_read_cost_per_mtok") is not None:
         opts["cache_read_cost_per_mtok"] = model["cache_read_cost_per_mtok"]
-    if model["provider"] == "openrouter" and model.get("openrouter_host") is not None:
+    if model["provider"] in PROVIDER_ONLY_FIELDS["openrouter_host"] and model.get("openrouter_host") is not None:
         opts["host"] = model["openrouter_host"]
-    if model["provider"] in {"anthropic", "vertex"} and model.get("long_prompt_tokens") is not None:
+    if model["provider"] in PROVIDER_ONLY_FIELDS["long_prompt_tokens"] and model.get("long_prompt_tokens") is not None:
         opts["long_prompt_tokens"] = model["long_prompt_tokens"]
         opts["long_prompt_rate_multiplier"] = model["long_prompt_rate_multiplier"]
-    if model["provider"] in {"vertex", "google"}:
+    if model["provider"] in PROVIDER_ONLY_FIELDS["project"]:
         # project falls back to GOOGLE_CLOUD_PROJECT in the adapter, so a row may omit it and
         # keep the project id out of a public repo. On "vertex" region defaults to the global
         # endpoint, which is the one WITHOUT the 10% regional premium; on "google" it is opt-in
@@ -157,10 +185,10 @@ def harness_fingerprint():
             git_sha = open(os.path.join(HERE, "GIT_SHA")).read().strip() or None
     try:
         blob = b""
-        for name in ("milestones.py", "providers.py", "run_benchmark.py", "qwen_red.py", "serve_live.py", "categories.py"):
+        for name in HARNESS_CORE_FILES:
             blob += open(os.path.join(HERE, name), "rb").read()
         # The subscription adapters are optional on a server; a missing copy must not null every run's sha.
-        for name in ("chatgpt_provider.py", "chatgpt_auth.py", "xai_auth.py"):
+        for name in HARNESS_OPTIONAL_FILES:
             if os.path.exists(os.path.join(HERE, name)):
                 blob += open(os.path.join(HERE, name), "rb").read()
         files_sha = hashlib.sha256(blob).hexdigest()[:16]
