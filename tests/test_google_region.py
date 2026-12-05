@@ -35,7 +35,7 @@ class GoogleRegionTests(unittest.TestCase):
         # gemini-4-carbon: same oracle, re-measured 2026-11-10 (200 on global, modelVersion gemini-4-carbon).
         for key in ("gemini-4-argon", "gemini-4-carbon"):
             with self.subTest(key=key):
-                row = run_benchmark.load_model(key)
+                row = dict(run_benchmark.load_model(key), rates_valid_until=None)
                 with patch.dict(os.environ, {"GOOGLE_API_KEY": "k", "GOOGLE_CLOUD_PROJECT": "123"}, clear=True):
                     p = run_benchmark.make_provider(row)
                 self.assertIn("/projects/123/locations/global/", p.base_url)
