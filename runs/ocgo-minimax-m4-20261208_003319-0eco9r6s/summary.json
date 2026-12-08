@@ -1,0 +1,133 @@
+{
+  "run_id": "ocgo-minimax-m4-20261208_003319-0eco9r6s",
+  "category": "tab",
+  "model": "minimax-m4",
+  "display_name": "MiniMax M4",
+  "provider": "opencode-go",
+  "family": "minimax",
+  "run_name": "ocgo-minimax-m4-20261208_003319",
+  "prompt_version": "v22",
+  "prompt_sha": "075673bd4fa5a025",
+  "harness_version": 2,
+  "harness_git_sha": "6e0fb61",
+  "harness_files_sha": "7f0d47e9f8b01255",
+  "max_output_tokens": null,
+  "execution_route": "opencode-go-api",
+  "think_level": "high",
+  "num_ctx": 1000000,
+  "temperature": null,
+  "allowed_actions": [
+    "a_until_dialog_end",
+    "hold_a_30",
+    "press_a",
+    "press_b",
+    "press_select",
+    "press_start",
+    "wait_60",
+    "walk_down",
+    "walk_left",
+    "walk_right",
+    "walk_up"
+  ],
+  "run_date": "2026-12-08",
+  "model_release_date": "2026-12-03",
+  "model_params": "66B active / 2.74T total",
+  "quant": null,
+  "artifacts": {
+    "log": "log.jsonl",
+    "save_state": "ocgo-minimax-m4-20261208_003319-0eco9r6s-auto"
+  },
+  "notes": "Pewter Gym, Brock battle: Onix L14 26/36 HP, Leech Seeded, BIDE active (may release soon). Bulbasaur L14 21/40 HP; bag has only Poke Ball x1 + Antidote (NO Potions). Use Vine Whip (FIGHT -> down x3 -> A). Gym exit mat at (4,13); Nurse heal in Pewter Pokecenter.",
+  "budget_turns": 1000,
+  "turns_used": 932,
+  "termination_reason": "beat_brock",
+  "wall_time_s": 23184.1,
+  "active_time_s": 22908.7,
+  "tokens_in": 11634513,
+  "tokens_out": 1196559,
+  "tokens_cache_write": 0,
+  "tokens_cache_read": 0,
+  "failed_attempts": {
+    "count": 12,
+    "prompt": 137670,
+    "completion": 8988,
+    "seconds": 275.4
+  },
+  "cost_usd": 13.016943300000001,
+  "youtube_url": null,
+  "timestamp": "20261208_065943",
+  "blackouts": [
+    767,
+    815
+  ],
+  "milestones": [
+    {
+      "key": "left_house",
+      "label": "Left the house",
+      "turn": 20
+    },
+    {
+      "key": "got_starter",
+      "label": "Got a starter",
+      "turn": 50
+    },
+    {
+      "key": "route_1",
+      "label": "Reached Route 1",
+      "turn": 67
+    },
+    {
+      "key": "viridian_city",
+      "label": "Reached Viridian City",
+      "turn": 108
+    },
+    {
+      "key": "got_parcel",
+      "label": "Got Oak's Parcel",
+      "turn": 151
+    },
+    {
+      "key": "got_pokedex",
+      "label": "Got the Pok\u00e9dex",
+      "turn": 183
+    },
+    {
+      "key": "viridian_forest",
+      "label": "Entered Viridian Forest",
+      "turn": 306
+    },
+    {
+      "key": "pewter_city",
+      "label": "Reached Pewter City",
+      "turn": 513
+    },
+    {
+      "key": "pewter_gym",
+      "label": "Entered Brock's Gym",
+      "turn": 731
+    },
+    {
+      "key": "beat_brock",
+      "label": "Beat Brock (Boulder Badge)",
+      "turn": 932
+    }
+  ],
+  "furthest_key": "beat_brock",
+  "furthest_label": "Beat Brock (Boulder Badge)",
+  "furthest_index": 9,
+  "beat_brock": true,
+  "presses_used": 6666,
+  "milestone_presses": {
+    "left_house": 99,
+    "got_starter": 260,
+    "route_1": 367,
+    "viridian_city": 645,
+    "got_parcel": 891,
+    "got_pokedex": 1134,
+    "viridian_forest": 1857,
+    "pewter_city": 3615,
+    "pewter_gym": 4802,
+    "beat_brock": 6666
+  },
+  "presses_exact": true
+}
