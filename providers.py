@@ -7,6 +7,7 @@ import json
 import math
 import os
 import time
+import uuid
 from types import SimpleNamespace
 from urllib.parse import quote
 
@@ -1129,6 +1130,35 @@ class TencentProvider(OpenAIProvider):
         return message.get("reasoning_content") or ""
 
 
+class OpenCodeGoProvider(OpenAIProvider):
+    """OpenCode Go (Cody's Go Plus subscription) through its OpenAI-compatible endpoint, for
+    MiniMax M4. Go draws on the plan's per-model allowance (M4: $60/month on Go Plus, at most 20%
+    of it per 5 hours and 50% per week), not per-token billing, so a run can pause on a cap.
+
+    Two request rules, both learned from real refusals on 2026-12-06:
+    - A generic HTTP-library user agent is blocked at Cloudflare (403, "error code: 1010"). Go's
+      docs ask each client to identify as itself, so this sends `pokebench/1.0`.
+    - Every chat request needs `x-opencode-session` (400 MissingSessionID without it). The docs
+      want one stable ID per conversation for routing and prompt caching; one provider instance
+      is one run, so the ID is minted once here and reused on every turn.
+
+    The row still carries M4's per-token rates (the same ones Go's model list shows), so
+    cost_usd stays comparable with the API seats even though the plan, not tokens, is what pays."""
+
+    api_key_env = "OPENCODE_GO_API_KEY"
+    base_url = "https://opencode.ai/inference/go/openai/v1"
+    user_agent = "pokebench/1.0"
+
+    def __init__(self, model: str, **opts):
+        super().__init__(model, **opts)
+        self.session_id = f"pokebench-{uuid.uuid4().hex}"
+
+    def _post_stream(self, url, payload, headers):
+        headers = {**(headers or {}), "User-Agent": self.user_agent,
+                   "x-opencode-session": self.session_id}
+        return super()._post_stream(url, payload, headers)
+
+
 class AzureOpenAIProvider(OpenAIProvider):
     """Azure OpenAI through the v1 API, which is what makes this a plain subclass: the v1 path
     drops the dated api-version query param and accepts `Authorization: Bearer <key>`, so the
@@ -1203,6 +1233,7 @@ def get_provider(provider_name: str, model: str, **opts) -> Provider:
         "xai": XAIProvider, "xai-subscription": XAISubscriptionProvider,
         "deepseek": DeepSeekProvider, "azure": AzureOpenAIProvider,
         "qwencloud": QwenCloudProvider, "tencent": TencentProvider,
+        "opencode-go": OpenCodeGoProvider,
         "azure-foundry": AzureFoundryProvider,
     }
     try:

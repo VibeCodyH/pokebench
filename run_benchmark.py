@@ -322,7 +322,10 @@ MILESTONE_WINDOW = 2
 # Provider-error policy: abort on auth/billing bodies, back off 5s→300s, give up after this many
 # seconds of consecutive failures. Billing 429s look like rate limits by status; only the body tells.
 ERROR_WINDOW = 1800
-BILLING_WORDS = ("credits are depleted", "credit balance", "prepay", "insufficient_quota", "insufficient quota")
+# "gousagelimiterror": OpenCode Go's plan cap (5-hour / weekly / monthly). The opencode client keys its
+# own quota handling on "GoUsageLimitError" in the body; the 5-hour window clears on its own.
+BILLING_WORDS = ("credits are depleted", "credit balance", "prepay", "insufficient_quota", "insufficient quota",
+                 "gousagelimiterror")
 # How often to re-probe the provider while paused waiting for a top-up. Deliberately not the
 # exponential backoff the other errors use: a human is refilling a balance, and the useful
 # question is "has it landed yet", asked at a steady rate.
