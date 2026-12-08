@@ -919,6 +919,49 @@ models:
     output_cost_per_mtok: 1.2505
     cache_read_cost_per_mtok: 0.021
 
+  # MiniMax M4, listed on OpenRouter 2026-12-03 (15:24 UTC). One endpoint, MiniMax's own, quant not
+  # published. Text+image+video in, 1M context. Rates are the listing's on 2026-12-03, no discount.
+  # Re-check before each run, since cost_usd is computed from this row at run start. The endpoint
+  # reports implicit prompt caching at $0.05/Mtok.
+  # The listing has response_format but not structured_outputs, and a strict json_schema request came
+  # back as prose (2026-12-03, Starter Pick frame). So like the Ling VL row it runs prompt-JSON only
+  # (`structured_output: false`).
+  # Smoke 2026-12-03 on server 3 (calibration, 3 turns): valid plans, read the title menu and the name
+  # menu from the frame, 3-4 s a turn, ~1,560 in / ~160 out tokens a turn.
+  - key: or-minimax-m4
+    provider: openrouter
+    api_model_id: minimax/minimax-m4
+    display_name: "MiniMax M4"
+    family: minimax
+    params: "66B active / 2.74T total"
+    quant: null
+    context: 1000000
+    think: high
+    release_date: "2026-12-03" # OpenRouter listing date
+    input_cost_per_mtok: 0.80
+    output_cost_per_mtok: 3.10
+    cache_read_cost_per_mtok: 0.05
+    structured_output: false
+
+  # MiniMax M4 on Cody's OpenCode Go Plus plan (OPENCODE_GO_API_KEY), added 2026-12-06 so the
+  # backlogged M4 TAB run draws on the subscription instead of OpenRouter cash. Same model and
+  # rates as the or-minimax-m4 row above (Go's model list shows $0.80 / $3.10 / $0.05 cache), so
+  # cost_usd is the API-equivalent figure, not what the plan charged. Prompt-JSON like that row.
+  - key: ocgo-minimax-m4
+    provider: opencode-go
+    api_model_id: minimax-m4
+    display_name: "MiniMax M4"
+    family: minimax
+    params: "66B active / 2.74T total"
+    quant: null
+    context: 1000000
+    think: high
+    release_date: "2026-12-03" # OpenRouter listing date
+    input_cost_per_mtok: 0.80
+    output_cost_per_mtok: 3.10
+    cache_read_cost_per_mtok: 0.05
+    structured_output: false
+
   # Tencent Hy4 Flash, not on OpenRouter. Served through Tencent's own endpoint (TencentProvider) with
   # an evaluation key Tencent provided on 2026-11-16; `hy4-flash-dev` is a pre-release build, so the
   # weights behind it can change. Tencent pitches it on speed and low cost rather than top-end

@@ -487,6 +487,16 @@ class BillingPauseTests(RunnerTests):
         self.assertEqual(args[-2], "budget")
         self.assertEqual(args[6], 2)          # both turns landed after the pause
 
+    def test_an_opencode_go_cap_pauses_instead_of_aborting(self):
+        """OpenCode Go's plan cap carries "GoUsageLimitError" in the body (the marker the opencode
+        client itself classifies as a quota stop). The 5-hour window resets on its own, so the run
+        has to wait it out under --pause-on-billing rather than burn the 30-minute retry window."""
+        cap = self.error('{"type":"error","error":{"type":"GoUsageLimitError","message":"limit"}}', status=429)
+        args = self.drive([cap, self.PLAN], budget=1, pause_on_billing=600, advance_clock=True)
+        self.assertEqual(args[-2], "budget")
+        self.assertEqual(args[6], 1)
+        self.assertEqual(self.slept, [runner.BILLING_POLL_S])
+
     def test_a_long_pause_does_not_poison_the_window_for_the_NEXT_error(self):
         """The subtle half, and it is not about the pause itself -- the pause `continue`s
         before the ERROR_WINDOW check, so waiting can never trip it directly. The damage is
@@ -1424,6 +1434,45 @@ class TencentProviderTests(unittest.TestCase):
             with patch.dict("os.environ", env):
                 with self.assertRaisesRegex(ValueError, name):
                     providers.TencentProvider("hy4-flash-dev")
+
+
+class OpenCodeGoProviderTests(unittest.TestCase):
+    """OpenCode Go refused the first probes on 2026-12-06 twice over: a 403 (Cloudflare 1010) for
+    a generic user agent, then a 400 MissingSessionID without `x-opencode-session`. So every call
+    must carry our own user agent and one session ID that stays fixed for the run."""
+
+    BODY = {"choices": [{"message": {"content": "{\"thought\": \"ok\"}"}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 1560, "completion_tokens": 160}}
+
+    def provider(self):
+        with patch.dict("os.environ", {"OPENCODE_GO_API_KEY": "test"}):
+            return runner.make_provider(runner.load_model("ocgo-minimax-m4"))
+
+    def test_every_call_sends_our_agent_and_one_session(self):
+        import providers
+        p = self.provider()
+        self.assertIsInstance(p, providers.OpenCodeGoProvider)
+        sent = []
+        with patch.object(providers.OpenAIProvider, "_post_stream",
+                          side_effect=lambda url, payload, headers: sent.append((url, payload, headers)) or self.BODY):
+            for _ in range(2):
+                plan, _, tokens = p.chat("s", "u", "", {"type": "object"}, "high")
+        self.assertEqual(plan, {"thought": "ok"})
+        url, payload, headers = sent[0]
+        self.assertEqual(url, "https://opencode.ai/inference/go/openai/v1/chat/completions")
+        self.assertEqual(payload["model"], "minimax-m4")
+        self.assertNotIn("response_format", payload)   # prompt-JSON row
+        self.assertEqual(headers["Authorization"], "Bearer test")
+        self.assertEqual(headers["User-Agent"], "pokebench/1.0")
+        self.assertTrue(headers["x-opencode-session"])
+        self.assertEqual(sent[1][2]["x-opencode-session"], headers["x-opencode-session"])
+        self.assertNotEqual(self.provider().session_id, p.session_id)   # a new run, a new session
+
+    def test_missing_key_is_named(self):
+        import providers
+        with patch.dict("os.environ", {"OPENCODE_GO_API_KEY": ""}):
+            with self.assertRaisesRegex(ValueError, "OPENCODE_GO_API_KEY"):
+                providers.OpenCodeGoProvider("minimax-m4")
 
 
 class AnthropicThinkingStyleTests(unittest.TestCase):
