@@ -946,7 +946,9 @@ models:
   # MiniMax M4 on Cody's OpenCode Go Plus plan (OPENCODE_GO_API_KEY), added 2026-12-06 so the
   # backlogged M4 TAB run draws on the subscription instead of OpenRouter cash. Same model and
   # rates as the or-minimax-m4 row above (Go's model list shows $0.80 / $3.10 / $0.05 cache), so
-  # cost_usd is the API-equivalent figure, not what the plan charged. Prompt-JSON like that row.
+  # cost_usd is the API-equivalent figure, not what the plan charged. It is a flat standard-rate
+  # estimate: the opencode-go adapter records prompt and completion tokens only, so no cache
+  # discount applies and the $0.05 cache rate is left off this row. Prompt-JSON like that row.
   - key: ocgo-minimax-m4
     provider: opencode-go
     api_model_id: minimax-m4
@@ -959,7 +961,6 @@ models:
     release_date: "2026-12-03" # OpenRouter listing date
     input_cost_per_mtok: 0.80
     output_cost_per_mtok: 3.10
-    cache_read_cost_per_mtok: 0.05
     structured_output: false
 
   # Tencent Hy4 Flash, not on OpenRouter. Served through Tencent's own endpoint (TencentProvider) with
