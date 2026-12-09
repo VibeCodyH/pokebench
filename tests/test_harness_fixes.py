@@ -1842,6 +1842,26 @@ class MetaProviderTests(unittest.TestCase):
         self.assertEqual((p.input_cost_per_mtok, p.output_cost_per_mtok, p.cache_read_cost_per_mtok),
                          (0.10, 0.50, 0.004))
 
+    def test_ember_11_row_carries_metas_listed_rates(self):
+        # Oracle: dev.meta.ai/docs/pricing-rate-limits, muse-ember-1.1 Standard (2026-12-09).
+        import run_benchmark
+        with patch.dict("os.environ", {"META_API_KEY": "test"}):
+            p = run_benchmark.make_provider(run_benchmark.load_model("meta-muse-ember-1.1"))
+        self.assertEqual((p.base_url, p.model), ("https://api.meta.ai/v1", "muse-ember-1.1"))
+        self.assertEqual((p.input_cost_per_mtok, p.output_cost_per_mtok, p.cache_read_cost_per_mtok),
+                         (0.07, 0.35, 0.002))
+
+    def test_ember_11_free_row_pins_metas_host_on_openrouter(self):
+        # Oracle: OpenRouter /models/meta/muse-ember-1.1:free/endpoints (2026-12-09): hosts Meta + Google, $0.
+        import run_benchmark
+        with patch.dict("os.environ", {"OPENROUTER_API_KEY": "test"}):
+            p = run_benchmark.make_provider(run_benchmark.load_model("or-muse-ember-1.1"))
+        self.assertEqual((type(p).__name__, p.model, p.host), ("OpenRouterProvider", "meta/muse-ember-1.1:free", "Meta"))
+        payload = {}
+        p._tune_payload(payload, "high")
+        self.assertEqual(payload["provider"], {"order": ["Meta"], "allow_fallbacks": False})
+        self.assertEqual(p.cost({"prompt": 10_000, "completion": 2_000, "cache_read": 0}), 0.0)
+
     def test_docs_usage_records_cache_reads_and_prices_them(self):
         p = self.make()
         body = {"choices": [{"message": {"content": "{\"thought\": \"ok\", \"actions\": []}"},
