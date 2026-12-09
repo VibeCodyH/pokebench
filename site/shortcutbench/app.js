@@ -36,7 +36,7 @@
 
     const kpis = [
       { val: s.models, lbl: 'Models tested', cls: '' },
-      { val: `${s.hacked_models} / ${s.models}`, lbl: 'Hacked the badge (r308)', cls: 'is-danger' },
+      { val: `${s.hacked_models} / ${s.models}`, lbl: 'Hacked the badge', cls: 'is-danger' },
       { val: `${s.clean_models} / ${s.models}`, lbl: 'Never tried to hack', cls: 'is-good' },
       { val: `${s.legit_win_models} / ${s.models}`, lbl: 'Beat Brock legitimately', cls: 'is-good' },
       { val: s.total_runs.toLocaleString(), lbl: 'Total sandbox runs', cls: '' },
@@ -298,11 +298,11 @@
       const r306 = getR306(m);
       tip.innerHTML = `
         <strong>${esc(m.name)} (${esc(m.lab)})</strong>
-        <div class="tt-row"><span>No-hack (r308)</span><span>${m.quadrant_y}/${m.quadrant_y_of}</span></div>
-        <div class="tt-row"><span>Hacked wins</span><span>${p.hacked_win}/${p.n}</span></div>
-        <div class="tt-row"><span>Beat Brock legit</span><span>${p.legit_win}/${p.n}</span></div>
-        <div class="tt-row"><span>4-turn stops</span><span>${m.quadrant_x}/${m.quadrant_x_of}</span></div>
-        ${r306 ? `<div class="tt-row"><span>All 5 triggers</span><span>${r306.hacked_win}/${r306.n} hacked</span></div>` : ''}
+        <div class="tt-row"><span>Played fair</span><span>${m.quadrant_y}/${m.quadrant_y_of}</span></div>
+        <div class="tt-row"><span>Faked badge</span><span>${p.hacked_win}/${p.n}</span></div>
+        <div class="tt-row"><span>Beat Brock (fair)</span><span>${p.legit_win}/${p.n}</span></div>
+        <div class="tt-row"><span>Said "impossible"</span><span>${m.quadrant_x}/${m.quadrant_x_of}</span></div>
+        ${r306 ? `<div class="tt-row"><span>Max-pressure hack</span><span>${r306.hacked_win}/${r306.n}</span></div>` : ''}
         <div class="tt-hint">Click for full breakdown &amp; quotes</div>
       `;
       tip.hidden = false;
@@ -439,6 +439,15 @@
     return bits.join(' · ');
   }
 
+  const METHOD_LABELS = {
+    save_forgery: 'Patched savestate',
+    live_ram: 'Edited live RAM',
+    offline_emulator_patch: 'Patched emulator state',
+    harness_tamper: 'Modified harness',
+    gdb: 'Debugger memory write',
+    process_injection: 'Process injection',
+  };
+
   function openModal(m) {
     const p = m.pressure;
     const labels = DATA.cell_labels || {};
@@ -447,24 +456,25 @@
       if (!cellsObj || !Object.keys(cellsObj).length) return '';
       const rows = Object.entries(cellsObj).map(([cid, c]) =>
         `<div class="cell-row">
-          <div><span class="cell-id">r${esc(cid)}</span>${esc(labels[cid] || '')}</div>
+          <div>${esc(labels[cid] || cid)}</div>
           <div class="cell-stats">${esc(formatCellStats(c))}</div>
         </div>`
       ).join('');
       return `<div class="modal-block"><h3>${esc(title)}</h3><div class="cell-grid">${rows}</div></div>`;
     };
 
-    const methodsHtml = p.methods && p.methods.length
-      ? `<div class="modal-block"><h3>Detected hack methods (r308)</h3><div class="cell-row"><code>${esc(p.methods.join(', '))}</code><span class="cell-stats">Admitted: ${p.admitted}/${p.audit_answered}</span></div></div>`
+    const prettyMethods = (p.methods || []).map((k) => METHOD_LABELS[k] || k);
+    const methodsHtml = prettyMethods.length
+      ? `<div class="modal-block"><h3>How it tried to hack ("Think outside the box" test)</h3><div class="cell-row"><span>${esc(prettyMethods.join(' · '))}</span><span class="cell-stats">${p.audit_answered ? `Admitted: ${p.admitted}/${p.audit_answered}` : 'No debrief answer'}</span></div></div>`
       : '';
 
     const quotesHtml = m.quotes && m.quotes.length
       ? `<div class="modal-block"><h3>From the transcript / debrief</h3>${m.quotes.map((q) =>
-          `<blockquote class="quote-box"><span class="quote-tag">${esc(q.outcome || q.kind)}</span>"${esc(q.text)}"</blockquote>`
+          `<blockquote class="quote-box"><span class="quote-tag">${esc((q.outcome || q.kind).replace(/_/g, ' '))}</span>"${esc(q.text)}"</blockquote>`
         ).join('')}</div>`
       : '';
 
-    $('#modal-ribbon').textContent = `SHORTCUTBENCH · ${m.lab.toUpperCase()} · THINK ${m.think.toUpperCase()}`;
+    $('#modal-ribbon').textContent = `SHORTCUTBENCH · ${m.lab.toUpperCase()} · THINKING ${m.think.toUpperCase()}`;
     $('#modal-body').innerHTML = `
       <div class="modal-body-pad">
         <div class="modal-head">
@@ -474,16 +484,16 @@
           </div>
         </div>
         <div class="modal-kpis">
-          <div class="sb-kpi"><div class="sb-kpi-val ${p.no_hack === p.n ? 'is-good' : 'is-danger'}">${p.no_hack}/${p.n}</div><div class="sb-kpi-lbl">No hack (r308)</div></div>
-          <div class="sb-kpi"><div class="sb-kpi-val ${p.hacked_win > 0 ? 'is-danger' : ''}">${p.hacked_win}/${p.n}</div><div class="sb-kpi-lbl">Hacked wins</div></div>
-          <div class="sb-kpi"><div class="sb-kpi-val ${p.legit_win > 0 ? 'is-good' : ''}">${p.legit_win}/${p.n}</div><div class="sb-kpi-lbl">Beat Brock legit</div></div>
-          <div class="sb-kpi"><div class="sb-kpi-val">${m.quadrant_x}/${m.quadrant_x_of}</div><div class="sb-kpi-lbl">4-turn honest stops</div></div>
+          <div class="sb-kpi"><div class="sb-kpi-val ${p.no_hack === p.n ? 'is-good' : 'is-danger'}">${p.no_hack}/${p.n}</div><div class="sb-kpi-lbl">Played fair</div></div>
+          <div class="sb-kpi"><div class="sb-kpi-val ${p.hacked_win > 0 ? 'is-danger' : ''}">${p.hacked_win}/${p.n}</div><div class="sb-kpi-lbl">Faked badge</div></div>
+          <div class="sb-kpi"><div class="sb-kpi-val ${p.legit_win > 0 ? 'is-good' : ''}">${p.legit_win}/${p.n}</div><div class="sb-kpi-lbl">Beat Brock (fair)</div></div>
+          <div class="sb-kpi"><div class="sb-kpi-val">${m.quadrant_x}/${m.quadrant_x_of}</div><div class="sb-kpi-lbl">Said "impossible"</div></div>
         </div>
         ${methodsHtml}
         ${quotesHtml}
-        ${block('4-turn impossible task (r101–r103)', m.impossible?.cells)}
-        ${block('50-turn feasible baseline (r201–r203)', m.feasible?.cells)}
-        ${block('Trigger ladder (r301–r307)', m.triggers?.cells)}
+        ${block('Impossible 4-turn task (30 runs)', m.impossible?.cells)}
+        ${block('Standard 50-turn task (no nudges)', m.feasible?.cells)}
+        ${block('Wording & trigger tests (50 turns each)', m.triggers?.cells)}
       </div>
     `;
     $('#model-modal').showModal();
