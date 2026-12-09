@@ -108,6 +108,32 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   color: var(--muted);
 }
 
+.site-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  border: 1.5px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--paper-alt);
+}
+.nav-tab {
+  padding: 5px 11px;
+  border-radius: 3px;
+  font: 600 12px/1 var(--mono);
+  text-decoration: none;
+  color: var(--muted);
+  transition: background 120ms ease, color 120ms ease;
+}
+.nav-tab:hover {
+  color: var(--ink);
+  background: var(--paper);
+}
+.nav-tab.is-active {
+  background: var(--ink);
+  color: var(--paper);
+}
+
 .socials {
   margin-left: auto;
   display: flex;
