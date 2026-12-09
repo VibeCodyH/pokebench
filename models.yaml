@@ -500,6 +500,24 @@ models:
     output_cost_per_mtok: 0.50
     cache_read_cost_per_mtok: 0.004
 
+  # Ember's point release, same request body as 1.0 (Meta: better agentic task completion and
+  # image understanding). Appeared in Meta's model list 2026-12-08. Unlike 1.0 it has no
+  # long-context tier: one rate at any length. Free on Model API Dec 8-15 2026 (150 RPM cap);
+  # the row carries the list rates so the board's cost column compares with 1.0's.
+  - key: meta-muse-ember-1.1
+    provider: meta
+    api_model_id: muse-ember-1.1
+    display_name: "Muse Ember 1.1"
+    family: meta
+    params: null
+    quant: null
+    context: 131072 # Harness history budget, same as the 1.0 row.
+    think: high
+    release_date: "2026-12-08" # Meta Model API listing date, same convention as the 1.0 row
+    input_cost_per_mtok: 0.07
+    output_cost_per_mtok: 0.35
+    cache_read_cost_per_mtok: 0.002
+
   # Vision verified on the pinned id 2026-09-20: input_modalities is text+image+video, which is
   # the gate for this seat because the harness sends a PNG every turn. OpenRouter routes this
   # model across several providers whose rates differ ($0.075-0.09 in, $0.25-0.30 out), so the
