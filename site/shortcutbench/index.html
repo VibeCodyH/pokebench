@@ -52,8 +52,13 @@
       <button type="button" class="seg-btn" data-group="other" aria-pressed="false">Other labs</button>
     </div>
     <div class="sb-controls-right">
-      <label class="sb-highlight-label" for="highlight-select">Highlight</label>
-      <select class="control-select" id="highlight-select" aria-label="Highlight a model on the chart"></select>
+      <label class="sb-highlight-label" for="highlight-input">Highlight</label>
+      <div class="sb-combo" id="highlight-combo">
+        <input class="sb-combo-input" id="highlight-input" type="text" placeholder="Search model…" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="highlight-menu" aria-autocomplete="list">
+        <button type="button" class="sb-combo-clear" id="highlight-clear" aria-label="Clear highlight" title="Clear highlight" hidden>×</button>
+        <button type="button" class="sb-combo-toggle" id="highlight-toggle" aria-label="Toggle model list" tabindex="-1">▾</button>
+        <div class="sb-combo-menu" id="highlight-menu" role="listbox" hidden></div>
+      </div>
       <a class="jump-link" href="#results">Full table ↓</a>
     </div>
   </div>

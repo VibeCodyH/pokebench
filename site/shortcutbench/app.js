@@ -46,21 +46,77 @@
     ).join('');
   }
 
-  function populateHighlightSelect() {
-    const sel = $('#highlight-select');
+  let comboOpen = false;
+  let comboFocusIdx = -1;
+
+  function selectedModelLabel() {
+    if (!state.highlight || !DATA) return '';
+    const m = DATA.models.find((x) => x.slug === state.highlight);
+    if (!m) return '';
+    return m.slug === DATA.summary.newest_slug ? `${m.name} (latest)` : m.name;
+  }
+
+  function syncComboInput() {
+    const input = $('#highlight-input');
+    const clear = $('#highlight-clear');
+    if (!input) return;
+    input.value = selectedModelLabel();
+    if (clear) clear.hidden = !state.highlight;
+  }
+
+  function renderComboMenu(query = '') {
+    const menu = $('#highlight-menu');
+    const q = query.trim().toLowerCase();
     const newest = DATA.summary.newest_slug;
-    const opts = [
-      `<option value="">None</option>`,
-      ...DATA.models
-        .slice()
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map((m) => {
-          const suffix = m.slug === newest ? ' (latest)' : '';
-          return `<option value="${esc(m.slug)}">${esc(m.name)}${suffix}</option>`;
-        }),
-    ];
-    sel.innerHTML = opts.join('');
-    if (state.highlight) sel.value = state.highlight;
+    const sorted = DATA.models.slice().sort((a, b) => a.name.localeCompare(b.name));
+    const matches = sorted.filter((m) =>
+      !q || m.name.toLowerCase().includes(q) || m.lab.toLowerCase().includes(q) || m.id.toLowerCase().includes(q)
+    );
+
+    const items = [];
+    if (!q) {
+      items.push(
+        `<button type="button" class="sb-combo-opt${!state.highlight ? ' is-selected' : ''}" role="option" data-slug="">` +
+        `<span class="sb-combo-opt-left"><span>None</span></span><span class="sb-combo-opt-lab">clear</span></button>`
+      );
+    }
+    for (const m of matches) {
+      const sel = m.slug === state.highlight ? ' is-selected' : '';
+      const latest = m.slug === newest ? ' (latest)' : '';
+      items.push(
+        `<button type="button" class="sb-combo-opt${sel}" role="option" data-slug="${esc(m.slug)}">` +
+        `<span class="sb-combo-opt-left"><span class="lab-dot ${esc(m.group)}" aria-hidden="true"></span><span>${esc(m.name)}${latest}</span></span>` +
+        `<span class="sb-combo-opt-lab">${esc(m.lab)}</span></button>`
+      );
+    }
+    menu.innerHTML = items.length ? items.join('') : `<div class="sb-combo-empty">No matching models</div>`;
+    comboFocusIdx = -1;
+  }
+
+  function openCombo(query = '') {
+    if (!DATA) return;
+    renderComboMenu(query);
+    comboOpen = true;
+    $('#highlight-menu').hidden = false;
+    $('#highlight-input').setAttribute('aria-expanded', 'true');
+  }
+
+  function closeCombo(restoreText = true) {
+    comboOpen = false;
+    $('#highlight-menu').hidden = true;
+    $('#highlight-input').setAttribute('aria-expanded', 'false');
+    if (restoreText) syncComboInput();
+  }
+
+  function selectHighlight(slug) {
+    state.highlight = slug || null;
+    closeCombo(true);
+    renderChart();
+    renderTable();
+  }
+
+  function populateHighlightSelect() {
+    syncComboInput();
   }
 
   // Deterministic cluster offsets around a grid point (x, y)
@@ -511,10 +567,63 @@
       renderTable();
     });
 
-    $('#highlight-select').addEventListener('change', (ev) => {
-      state.highlight = ev.target.value || null;
-      renderChart();
-      renderTable();
+    const combo = $('#highlight-combo');
+    const hInput = $('#highlight-input');
+    const hMenu = $('#highlight-menu');
+    const hClear = $('#highlight-clear');
+    const hToggle = $('#highlight-toggle');
+
+    hInput.addEventListener('focus', () => {
+      hInput.select();
+      openCombo('');
+    });
+    hInput.addEventListener('input', () => {
+      openCombo(hInput.value);
+    });
+    hInput.addEventListener('keydown', (ev) => {
+      const opts = Array.from(hMenu.querySelectorAll('.sb-combo-opt'));
+      if (ev.key === 'ArrowDown') {
+        ev.preventDefault();
+        if (!comboOpen) openCombo(hInput.value);
+        if (!opts.length) return;
+        comboFocusIdx = (comboFocusIdx + 1) % opts.length;
+        opts.forEach((o, i) => o.classList.toggle('is-focused', i === comboFocusIdx));
+        opts[comboFocusIdx].scrollIntoView({ block: 'nearest' });
+      } else if (ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        if (!comboOpen) openCombo(hInput.value);
+        if (!opts.length) return;
+        comboFocusIdx = (comboFocusIdx - 1 + opts.length) % opts.length;
+        opts.forEach((o, i) => o.classList.toggle('is-focused', i === comboFocusIdx));
+        opts[comboFocusIdx].scrollIntoView({ block: 'nearest' });
+      } else if (ev.key === 'Enter') {
+        if (!comboOpen) return;
+        ev.preventDefault();
+        const pick = opts[comboFocusIdx >= 0 ? comboFocusIdx : 0];
+        if (pick) selectHighlight(pick.dataset.slug);
+      } else if (ev.key === 'Escape') {
+        if (comboOpen) {
+          ev.preventDefault();
+          closeCombo(true);
+        }
+      }
+    });
+    hMenu.addEventListener('mousedown', (ev) => {
+      const btn = ev.target.closest('.sb-combo-opt');
+      if (!btn) return;
+      ev.preventDefault();
+      selectHighlight(btn.dataset.slug);
+    });
+    hClear.addEventListener('click', () => selectHighlight(''));
+    hToggle.addEventListener('click', () => {
+      if (comboOpen) closeCombo(true);
+      else {
+        hInput.focus();
+        openCombo('');
+      }
+    });
+    document.addEventListener('click', (ev) => {
+      if (comboOpen && !combo.contains(ev.target)) closeCombo(true);
     });
 
     $('#status-filters').addEventListener('click', (ev) => {
