@@ -489,7 +489,7 @@ models:
   - key: meta-muse-ember
     provider: meta
     api_model_id: muse-ember-1.0
-    display_name: "Muse Ember"
+    display_name: "Muse Ember 1.0"
     family: meta
     params: null
     quant: null
