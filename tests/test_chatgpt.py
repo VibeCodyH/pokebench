@@ -33,9 +33,12 @@ def completion(model="test-model-snapshot"):
 
 
 def stream(*events):
-    lines = [line for event in events for line in ("data: " + json.dumps(event), "")]
+    body = "".join(f"data: {json.dumps(event)}\n\n" for event in events)
     response = Mock(ok=True)
-    response.iter_lines.return_value = iter(lines)
+    response.iter_content.side_effect = (
+        lambda chunk_size=512, decode_unicode=True:
+        iter(body[i:i + chunk_size] for i in range(0, len(body), chunk_size))
+    )
     return response
 
 

@@ -5,7 +5,8 @@ import time
 import requests
 
 from chatgpt_auth import Credentials, RESOURCE
-from providers import Provider, _call_expired, _plan_error, _plan_with_usage, _schema_for, _stream_overrun
+from providers import (Provider, _call_expired, _iter_sse_lines, _plan_error,
+                       _plan_with_usage, _schema_for, _stream_overrun)
 
 
 class ChatGPTProvider(Provider):
@@ -105,11 +106,15 @@ class ChatGPTProvider(Provider):
                     error.non_retryable = True
                     raise error
                 response.raise_for_status()
-            response.encoding = "utf-8"
-            for line in response.iter_lines(decode_unicode=True, delimiter="\n"):
-                if time.monotonic() > deadline:
-                    raise _call_expired(self.max_call_s, "", "")
-                line = line.rstrip("\r")
+            for line in _iter_sse_lines(
+                response,
+                deadline=deadline,
+                max_call_s=self.max_call_s,
+                max_call_chars=self.max_call_chars,
+                pending_limit=self.max_call_chars * 4,
+                on_expired=lambda: _call_expired(self.max_call_s, "", ""),
+                on_overrun=lambda n: _stream_overrun(self.max_call_chars, delivered + n, "", ""),
+            ):
                 if line.startswith("data:"):
                     data_lines.append(line[5:].lstrip())
                     if sum(map(len, data_lines)) > self.max_call_chars * 4:
