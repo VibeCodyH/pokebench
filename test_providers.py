@@ -12,19 +12,7 @@ sys.dont_write_bytecode = True
 from PIL import Image
 
 import providers
-
-
-# Same schema as qwen_red, without importing its game harness.
-SCHEMA = {
-    "type": "object",
-    "properties": {
-        "thought": {"type": "string"},
-        "actions": {"type": "array", "items": {"type": "string"}},
-        "key_moment": {"type": "string"},
-        "notes": {"type": "string"},
-    },
-    "required": ["thought", "actions"],
-}
+from qwen_red import SCHEMA
 
 # Cloud defaults support vision and structured output; keep generation small.
 PROVIDERS = (
