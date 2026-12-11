@@ -1,0 +1,94 @@
+{
+  "run_id": "meta-muse-ember-1-1-rvb-20261210_203617-_yrz9vto",
+  "category": "rvb",
+  "model": "muse-ember-1.1",
+  "display_name": "Muse Ember 1.1",
+  "provider": "meta",
+  "family": "meta",
+  "run_name": "rvb4-meta-muse-ember-1.1-20261210_203616",
+  "prompt_version": "rvb4",
+  "prompt_sha": "7f9221e8e291028e",
+  "harness_version": 2,
+  "harness_git_sha": "dae6457",
+  "harness_files_sha": "7f0d47e9f8b01255",
+  "max_output_tokens": null,
+  "execution_route": "meta-api",
+  "think_level": "high",
+  "num_ctx": 131072,
+  "temperature": null,
+  "allowed_actions": [
+    "a",
+    "b",
+    "down",
+    "left",
+    "right",
+    "select",
+    "start",
+    "up"
+  ],
+  "run_date": "2026-12-11",
+  "model_release_date": "2026-12-08",
+  "model_params": null,
+  "quant": null,
+  "artifacts": {
+    "log": "log.jsonl",
+    "save_state": "meta-muse-ember-1-1-rvb-20261210_203617-_yrz9vto-auto"
+  },
+  "notes": "Turn 1000/1000 final. Bulbasaur Lv8 in Viridian west of house. Sprinting north.",
+  "budget_turns": 1000,
+  "turns_used": 1000,
+  "termination_reason": "budget",
+  "wall_time_s": 13194.7,
+  "active_time_s": 13154.1,
+  "tokens_in": 31734878,
+  "tokens_out": 1050508,
+  "tokens_cache_write": 0,
+  "tokens_cache_read": 8723020,
+  "failed_attempts": {
+    "count": 4,
+    "prompt": 96317,
+    "completion": 3008,
+    "seconds": 40.6
+  },
+  "cost_usd": 1.9959539000000004,
+  "youtube_url": null,
+  "timestamp": "20261211_001612",
+  "blackouts": [
+    418,
+    852
+  ],
+  "milestones": [
+    {
+      "key": "left_house",
+      "label": "Left the house",
+      "turn": 74
+    },
+    {
+      "key": "got_starter",
+      "label": "Got a starter",
+      "turn": 299
+    },
+    {
+      "key": "route_1",
+      "label": "Reached Route 1",
+      "turn": 333
+    },
+    {
+      "key": "viridian_city",
+      "label": "Reached Viridian City",
+      "turn": 467
+    }
+  ],
+  "furthest_key": "viridian_city",
+  "furthest_label": "Reached Viridian City",
+  "furthest_index": 3,
+  "beat_brock": false,
+  "presses_used": 5516,
+  "milestone_presses": {
+    "left_house": 443,
+    "got_starter": 1537,
+    "route_1": 1731,
+    "viridian_city": 2512
+  },
+  "presses_exact": true
+}
