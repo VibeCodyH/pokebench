@@ -53,7 +53,8 @@
     "completion": 0,
     "seconds": 0.0
   },
-  "cost_usd": null,
+  "cost_usd": 5.218614,
+  "cost_source": "API-equivalent, not billed: this run went through the ChatGPT subscription, which has no per-token bill. Priced at OpenAI's standard API rates for gpt-6.2-sol ($2.00/M input, $10.00/M output, 2026-12-13) on the recorded tokens. The subscription route reports no cache reads or writes, so neither the cache-read discount nor the cache-write premium is applied.",
   "youtube_url": "https://www.youtube.com/watch?v=_K3kTiblhWc",
   "timestamp": "20261121_062622",
   "blackouts": [

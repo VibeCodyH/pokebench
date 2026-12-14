@@ -53,7 +53,9 @@
     "completion": 0,
     "seconds": 80.6
   },
-  "cost_usd": null,
+  "cost_usd": 16.188438,
+  "cost_estimated": true,
+  "cost_source": "Estimated at public API rates: this run used the preview endpoint before GA list rates were published. Priced at Alibaba Cloud Model Studio / QwenCloud standard API rates for Qwen4-Max ($1.50/M input, $4.50/M output, 2026-12-13) on the recorded tokens. No cache split was recorded, so no cache-read discount is applied.",
   "youtube_url": "https://www.youtube.com/live/TmZrNo2xCzc",
   "timestamp": "20261111_155130",
   "blackouts": [

@@ -53,7 +53,8 @@
     "completion": 0,
     "seconds": 0.0
   },
-  "cost_usd": null,
+  "cost_usd": 31.80468,
+  "cost_source": "API-equivalent, not billed: this run went through the ChatGPT subscription, which has no per-token bill. Priced at OpenAI's standard API rates for gpt-6.2-astra ($8.00/M input, $40.00/M output, 2026-12-13) on the recorded tokens. The subscription route reports no cache reads or writes, so neither the cache-read discount nor the cache-write premium is applied.",
   "youtube_url": "https://www.youtube.com/live/HLyzaJkZUyQ",
   "timestamp": "20261118_010007",
   "blackouts": [],
@@ -85,7 +86,7 @@
     },
     {
       "key": "got_pokedex",
-      "label": "Got the Pokédex",
+      "label": "Got the Pok\u00e9dex",
       "turn": 66
     },
     {

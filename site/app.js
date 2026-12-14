@@ -26,9 +26,11 @@ const ICO_RIGHT = '<svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="c
 
 const priceText = run => isLocal(run) ? 'FREE'
   : finite(run.cost_usd) ? '$' + run.cost_usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: run.cost_usd > 0 && run.cost_usd < 0.01 ? 6 : 2 }) : '—';
-const estMark = run => run.billing_mode === 'subscription' && finite(run.cost_usd) && !isLocal(run)
-  ? '<abbr class="est" title="API-equivalent: this run used a subscription and was not billed per token">≈</abbr>' : '';
-const estPlain = run => run.billing_mode === 'subscription' && finite(run.cost_usd) && !isLocal(run) ? '≈' : '';
+const isEstCost = run => (run.billing_mode === 'subscription' || run.cost_estimated === true) && finite(run.cost_usd) && !isLocal(run);
+const estTitle = run => run.cost_source || 'API-equivalent: this run used a subscription and was not billed per token';
+const estMark = run => isEstCost(run)
+  ? `<abbr class="est" title="${esc(estTitle(run))}">≈</abbr>` : '';
+const estPlain = run => isEstCost(run) ? '≈' : '';
 const tokensTotal = run => finite(run.tokens_in) && finite(run.tokens_out) ? run.tokens_in + run.tokens_out : null;
 const playTime = run => finite(run.active_time_s) ? run.active_time_s : run.wall_time_s;
 const fmtTime = seconds => {
@@ -798,7 +800,7 @@ function renderShareFrame(data) {
 
   const localWinCount = winners.filter(isLocal).length;
   $('frame-legend').innerHTML = winnersOnly
-    ? `<span class="leg-item"><i class="leg-swatch win"></i>Boulder Badge (${localWinCount}/${locals.length} local)</span><span>≈ API-equiv subscription · — pricing unavailable</span><span class="frame-tagline">Billions of parameters vs. one old man.</span>`
+    ? `<span class="leg-item"><i class="leg-swatch win"></i>Boulder Badge (${localWinCount}/${locals.length} local)</span><span>≈ estimated / API-equiv · — pricing unavailable</span><span class="frame-tagline">Billions of parameters vs. one old man.</span>`
     : `<span class="leg-item"><i class="leg-swatch win"></i>${esc(sm.legWin)}</span><span class="leg-item"><i class="leg-swatch short"></i>${esc(sm.legShort)}</span><span class="frame-tagline">Billions of parameters vs. one old man.</span>`;
 
   $('jump-cards-text').textContent = `Browse all ${ranked.length} trainer cards`;
@@ -1307,8 +1309,8 @@ async function buildShareCanvas(snap = boardSnapshot()) {
   if (!winnersOnly) drawSwatch('#437f52', sm.legShort);
   ctx.fillStyle = '#635a4b'; ctx.font = '500 11px "IBM Plex Mono", monospace';
   const line2 = winnersOnly
-    ? `${short.length} more ran out · ≈ API-equiv · — price N/A · Billions of parameters vs. one old man.`
-    : `≈ API-equiv subscription · — pricing unavailable · Billions of parameters vs. one old man.`;
+    ? `${short.length} more ran out · ≈ estimated / API-equiv · — price N/A · Billions of parameters vs. one old man.`
+    : `≈ estimated / API-equiv · — pricing unavailable · Billions of parameters vs. one old man.`;
   ctx.fillText(line2, innerX, fy + 40);
 
   const pillW = 142, pillH = 30, pillX = innerX + innerW - pillW, pillY = fy + 12;

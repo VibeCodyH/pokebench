@@ -50,7 +50,9 @@
     "completion": 165450,
     "seconds": 35057.7
   },
-  "cost_usd": null,
+  "cost_usd": 4.334148,
+  "cost_estimated": true,
+  "cost_source": "Estimated at public API rates: this run used Tencent's pre-release evaluation key (hy4-flash-dev). Priced at Tencent's published standard API rates for hy4-flash ($0.070/M input, $0.281/M output, 2026-12-13) on the recorded tokens. No cache split was recorded, so no cache-read discount is applied.",
   "youtube_url": null,
   "timestamp": "20261121_135528",
   "blackouts": [],
