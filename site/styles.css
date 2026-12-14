@@ -207,15 +207,25 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .seg-btn {
   border: 0;
   background: transparent;
-  padding: 5px 11px;
+  padding: 5px 10px;
   min-height: 28px;
   border-radius: 3px;
   font: 600 12px/1.2 var(--mono);
   color: var(--muted);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   transition: background-color 140ms ease, color 140ms ease;
+}
+.seg-prefix {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px 0 6px;
+  font: 600 10px/1 var(--mono);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--faint);
+  user-select: none;
 }
 .seg-btn:hover { color: var(--ink); }
 .seg-btn[aria-pressed="true"] {
@@ -224,8 +234,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   box-shadow: inset 0 0 0 1px rgba(27, 25, 21, 0.24);
 }
 .seg-count { font-size: 11px; opacity: 0.82; }
-.seg-full-lbl { display: inline; }
-.seg-short-lbl { display: none; }
+.seg-full-lbl { display: none; }
+.seg-short-lbl { display: inline; }
 
 .bar-right {
   display: flex;
@@ -567,6 +577,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   margin-right: 48px;
 }
 .chart-col.short-col .r-plot { margin-right: 98px; }
+.chart-grid.sort-wide:not(.single) .chart-col.win-col .r-plot { margin-right: 60px; }
+.chart-grid.sort-wide:not(.single) .chart-col.short-col .r-plot { margin-right: 106px; }
 .chart-grid.single .r-plot { margin-right: 84px; }
 
 .r-grid {
@@ -640,6 +652,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   pointer-events: none;
 }
 .chart-col.short-col .r-caret { right: -96px; }
+.chart-grid.sort-wide:not(.single) .chart-col.win-col .r-caret { right: -58px; }
+.chart-grid.sort-wide:not(.single) .chart-col.short-col .r-caret { right: -104px; }
 .chart-grid.single .r-caret { display: none; }
 .chart-row:hover .r-caret, .chart-row:focus-visible .r-caret { opacity: 1; }
 
@@ -677,6 +691,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   margin-right: 48px;
 }
 .chart-col.short-col .axis-ticks { margin-right: 98px; }
+.chart-grid.sort-wide:not(.single) .chart-col.win-col .axis-ticks { margin-right: 60px; }
+.chart-grid.sort-wide:not(.single) .chart-col.short-col .axis-ticks { margin-right: 106px; }
 .chart-grid.single .axis-ticks { margin-right: 84px; }
 
 .axis-pip {
@@ -934,11 +950,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 .kv {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
   padding-top: 9px;
   border-top: 1px solid var(--rule);
 }
+.kv > div:nth-child(2) { text-align: center; }
 .kv > div:last-child { text-align: right; }
 .kv-label {
   font: 600 9.5px/1.2 var(--mono);
@@ -946,13 +963,17 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   text-transform: uppercase;
   color: var(--muted);
 }
+.kv > div.is-sort-key .kv-label {
+  color: var(--gold-deep);
+}
 .kv-value {
   margin-top: 2px;
-  font: 700 16.5px/1.15 var(--mono);
+  font: 700 14px/1.2 var(--mono);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .kv-value small {
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 500;
   color: var(--faint);
 }
@@ -1321,6 +1342,8 @@ dialog#run-modal .tag.rvb { background: var(--gold-soft); border-color: var(--in
 
   .board-bar { gap: 7px; }
   .seg-group { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+  .seg-group.sort-group { grid-template-columns: repeat(3, 1fr); }
+  .seg-group.sort-group .seg-prefix { display: none; }
   .seg-btn { justify-content: center; padding: 7px 8px; min-height: 36px; font-size: 11.5px; }
   .seg-full-lbl { display: none; }
   .seg-short-lbl { display: inline; }
@@ -1360,7 +1383,11 @@ dialog#run-modal .tag.rvb { background: var(--gold-soft); border-color: var(--in
   }
   .chart-grid.single .r-cost { display: none; }
   .chart-col.win-col .r-plot, .chart-col.win-col .axis-ticks { margin-right: 44px; }
+  .chart-grid.sort-wide:not(.single) .chart-col.win-col .r-plot,
+  .chart-grid.sort-wide:not(.single) .chart-col.win-col .axis-ticks { margin-right: 54px; }
   .chart-col.short-col .r-plot, .chart-col.short-col .axis-ticks { margin-right: 96px; }
+  .chart-grid.sort-wide:not(.single) .chart-col.short-col .r-plot,
+  .chart-grid.sort-wide:not(.single) .chart-col.short-col .axis-ticks { margin-right: 110px; }
   .r-name { font-size: 11px; padding-right: 6px; }
   .r-val { font-size: 10px; padding-left: 5px; }
   .r-caret { display: none; }

@@ -106,20 +106,119 @@ const furthestTurn = run => {
   const m = (run.milestones || []).find(x => x && x.key === run.furthest_key);
   return m && finite(m.turn) ? m.turn : Infinity;
 };
-const rankSort = (a, b) => b.furthest_index - a.furthest_index || furthestTurn(a) - furthestTurn(b) || String(a.model).localeCompare(String(b.model));
+const runCost = run => isLocal(run) ? 0 : finite(run.cost_usd) ? run.cost_usd : null;
+const runTime = run => { const t = playTime(run); return finite(t) ? t : null; };
+const fmtCostShort = v => v === 0 ? '$0' : Number.isInteger(v) ? '$' + v.toLocaleString('en-US') : '$' + v.toFixed(v < 1 ? 2 : 1);
+const fmtAxisTime = sec => {
+  if (!sec) return '0';
+  const s = Math.round(sec), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  return h ? (m ? `${h}h ${m}m` : `${h}h`) : m ? `${m}m` : `${s}s`;
+};
+const SORT_META = {
+  turns: {
+    label: 'Turns',
+    kicker: '',
+    pill: 'Lower is better',
+    pillCanvas: 'LOWER IS BETTER',
+    sub: cat => `Pokémon Red, new save: beat Brock (1st Gym) in 1,000 turns. ${categoryExplain[cat]} Scored from RAM.`,
+    cardsSub: 'Ranked by furthest stop, then fewest turns (lower is better). Select any trainer for the animated pixel Kanto replay or VOD.',
+    shortNote: 'ties by first hit',
+    rightHdr: 'Cost',
+    legWin: 'Beat Brock (budget used)',
+    legWinCanvas: 'Beat Brock (turns + cost)',
+    legShort: 'Ran out (furthest stop + hit turn)'
+  },
+  cost: {
+    label: 'Cost',
+    kicker: ' · by cost',
+    pill: 'Lower cost',
+    pillCanvas: 'LOWER COST',
+    sub: cat => `Ranked by total run cost (lower is better; unpriced runs listed last). ${categoryExplain[cat]} Scored from RAM.`,
+    cardsSub: 'Ranked by furthest stop, then lowest run cost (lower is better). Select any trainer for the animated pixel Kanto replay or VOD.',
+    shortNote: 'ties by run cost',
+    rightHdr: 'Turns',
+    legWin: 'Beat Brock (run cost)',
+    legWinCanvas: 'Beat Brock (cost + turns)',
+    legShort: 'Ran out (furthest stop + run cost)'
+  },
+  time: {
+    label: 'Wall clock',
+    kicker: ' · by wall clock',
+    pill: 'Faster time',
+    pillCanvas: 'FASTER TIME',
+    sub: cat => `Ranked by active wall-clock play time (lower is better; excludes retry stalls). ${categoryExplain[cat]} Scored from RAM.`,
+    cardsSub: 'Ranked by furthest stop, then fastest active wall-clock time (lower is better). Select any trainer for the animated pixel Kanto replay or VOD.',
+    shortNote: 'ties by wall clock',
+    rightHdr: 'Turns',
+    legWin: 'Beat Brock (active wall clock)',
+    legWinCanvas: 'Beat Brock (wall clock + turns)',
+    legShort: 'Ran out (furthest stop + wall clock)'
+  }
+};
+function metricScale(mode, winners) {
+  if (mode === 'cost') {
+    const peak = Math.max(...winners.map(runCost).filter(v => v != null), 1);
+    const steps = [0.25, 0.5, 1, 2, 2.5, 5, 10, 15, 20, 25, 50, 100, 250, 500];
+    const step = steps.find(s => s * 4 >= peak) || Math.ceil(peak / 4);
+    const max = step * 4;
+    return { max, ticks: [0, step, step * 2, step * 3, max], fmt: fmtCostShort, fmtCanvasLast: fmtCostShort(max) };
+  }
+  if (mode === 'time') {
+    const peak = Math.max(...winners.map(runTime).filter(v => v != null), 60);
+    const presets = [[300,4],[600,4],[900,4],[1800,4],[2700,4],[3600,4],[3600,5],[5400,4],[7200,4],[10800,4],[14400,4],[21600,4],[28800,4],[43200,4]];
+    const [step, count] = presets.find(([s, c]) => s * c >= peak) || [Math.ceil(peak / 14400) * 3600, 4];
+    const max = step * count;
+    const ticks = Array.from({ length: count + 1 }, (_, i) => i * step);
+    return { max, ticks, fmt: fmtAxisTime, fmtCanvasLast: fmtAxisTime(max) };
+  }
+  return { max: 1000, ticks: [0, 250, 500, 750, 1000], fmt: v => v === 1000 ? '1,000' : String(v), fmtCanvasLast: '1,000 max' };
+}
+function makeRankSort(mode = 'turns') {
+  return (a, b) => {
+    if (b.furthest_index !== a.furthest_index) return b.furthest_index - a.furthest_index;
+    if (mode === 'cost') {
+      const ca = runCost(a), cb = runCost(b);
+      const da = ca == null ? Infinity : ca, db = cb == null ? Infinity : cb;
+      if (da !== db) return da - db;
+    } else if (mode === 'time') {
+      const ta = runTime(a), tb = runTime(b);
+      const da = ta == null ? Infinity : ta, db = tb == null ? Infinity : tb;
+      if (da !== db) return da - db;
+    }
+    return furthestTurn(a) - furthestTurn(b) || String(a.model).localeCompare(String(b.model));
+  };
+}
+const rankSort = makeRankSort('turns');
 
-function computeRankMeta(ranked) {
+function computeRankMeta(ranked, mode = 'turns') {
   const meta = new Map();
-  let lastKey = null, lastRank = 1;
+  const keyOf = r => {
+    if (mode === 'cost') {
+      const c = runCost(r);
+      if (isWon(r) && c == null) return null;
+      return `${r.furthest_index}:${c == null ? 'na' : c.toFixed(4)}`;
+    }
+    if (mode === 'time') {
+      const t = runTime(r);
+      if (isWon(r) && t == null) return null;
+      return `${r.furthest_index}:${t == null ? 'na' : Math.round(t)}`;
+    }
+    return `${r.furthest_index}:${isWon(r) ? r.turns_used : furthestTurn(r)}`;
+  };
+  const keys = ranked.map(keyOf);
   const keyCounts = new Map();
-  const keys = ranked.map(r => `${r.furthest_index}:${isWon(r) ? r.turns_used : furthestTurn(r)}`);
-  keys.forEach(k => keyCounts.set(k, (keyCounts.get(k) || 0) + 1));
+  keys.forEach(k => { if (k != null) keyCounts.set(k, (keyCounts.get(k) || 0) + 1); });
+  let lastKey = null, lastRank = 1;
   ranked.forEach((r, idx) => {
     const k = keys[idx];
+    if (k == null) {
+      meta.set(r, { rank: Infinity, tied: false, unranked: true, label: '—' });
+      return;
+    }
     const rankNum = k === lastKey ? lastRank : idx + 1;
     lastKey = k; lastRank = rankNum;
     const tied = keyCounts.get(k) > 1;
-    meta.set(r, { rank: rankNum, tied, label: tied ? `=${rankNum}` : String(rankNum) });
+    meta.set(r, { rank: rankNum, tied, unranked: false, label: tied ? `=${rankNum}` : String(rankNum) });
   });
   return meta;
 }
@@ -133,6 +232,7 @@ const initParams = new URLSearchParams(location.search);
 const state = {
   runs: [],
   category: ['rvb', 'compare'].includes(initParams.get('category')) ? initParams.get('category') : 'tab',
+  sort: ['cost', 'time'].includes(initParams.get('sort')) ? initParams.get('sort') : 'turns',
   chartView: initParams.get('view') === 'winners' ? 'winners' : 'full',
   filter: 'all',
   stop: 'all',
@@ -146,6 +246,7 @@ function syncUrl() {
   try {
     const url = new URL(location.href);
     if (state.category !== 'tab') url.searchParams.set('category', state.category); else url.searchParams.delete('category');
+    if (state.sort !== 'turns') url.searchParams.set('sort', state.sort); else url.searchParams.delete('sort');
     if (state.chartView === 'winners') url.searchParams.set('view', 'winners'); else url.searchParams.delete('view');
     history.replaceState(null, '', url);
   } catch { /* ignore history errors */ }
@@ -200,11 +301,13 @@ function inspectBtn(run) {
 }
 function modalStats(run) {
   const costMissing = !isLocal(run) && !finite(run.cost_usd);
+  const timeNote = finite(run.active_time_s) && finite(run.wall_time_s) && Math.abs(run.wall_time_s - run.active_time_s) >= 60
+    ? `Active play time (total wall clock incl. retry stalls: ${fmtTime(run.wall_time_s)})` : '';
   return `<dl class="stats">
     <div><dt>TURNS</dt><dd>${fmtNum(run.turns_used)}<small> / ${fmtNum(run.budget_turns)}</small></dd></div>
     <div><dt>TOKENS · IN + OUT</dt><dd>${fmtNum(tokensTotal(run))}</dd></div>
     <div><dt>COST</dt><dd class="${isLocal(run) ? 'free' : ''}" ${costMissing ? 'title="Pricing unavailable / unmetered"' : ''}>${estMark(run)}${priceText(run)}</dd></div>
-    <div><dt>TIME</dt><dd>${fmtTime(playTime(run))}</dd></div>
+    <div><dt>TIME</dt><dd ${timeNote ? `title="${esc(timeNote)}"` : ''}>${fmtTime(playTime(run))}</dd></div>
   </dl>`;
 }
 function runMap(run, rungs) {
@@ -502,11 +605,14 @@ function flipCard(cardEl) {
 }
 function openModal(run, triggerEl) {
   if (!$('run-modal').open) lastFocused = triggerEl || document.activeElement;
-  const peers = [...state.runs.filter(other => categoryOf(other) === categoryOf(run))].sort(rankSort);
-  const rankInfo = computeRankMeta(peers).get(run) || { label: '?' };
+  const sortMode = state.sort;
+  const peers = [...state.runs.filter(other => categoryOf(other) === categoryOf(run))].sort(makeRankSort(sortMode));
+  const rankInfo = computeRankMeta(peers, sortMode).get(run) || { label: '?' };
   const chrome = $('modal-chrome');
   chrome.classList.toggle('is-winner', isWon(run));
-  $('modal-ribbon-text').innerHTML = `${isWon(run) ? trophySvg + 'BADGE EARNED' : 'RAN OUT OF TURNS'} · #${rankInfo.label} (${categoryShort[categoryOf(run)]})`;
+  const rankSuffix = sortMode === 'cost' ? ' by cost' : sortMode === 'time' ? ' by wall clock' : '';
+  const rankStr = rankInfo.unranked ? 'unpriced' : `#${rankInfo.label}${rankSuffix}`;
+  $('modal-ribbon-text').innerHTML = `${isWon(run) ? trophySvg + 'BADGE EARNED' : 'RAN OUT OF TURNS'} · ${rankStr} (${categoryShort[categoryOf(run)]})`;
   $('modal-content').innerHTML = modalCardMarkup(run);
   $('modal-content').scrollTop = 0;
   $('run-modal').showModal();
@@ -515,9 +621,14 @@ function openModal(run, triggerEl) {
 }
 
 /* ---- Board Data & Rendering ---- */
-function computeBoardData() {
-  const ranked = [...inCategory()].sort(rankSort);
-  const rankMeta = computeRankMeta(ranked);
+function medianOf(nums) {
+  if (!nums.length) return null;
+  const s = [...nums].sort((a, b) => a - b);
+  return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+}
+function computeBoardData(sort = state.sort) {
+  const ranked = [...inCategory()].sort(makeRankSort(sort));
+  const rankMeta = computeRankMeta(ranked, sort);
   const winners = ranked.filter(isWon);
   const short = ranked.filter(r => !isWon(r));
   const nameCounts = ranked.reduce((m, r) => {
@@ -526,77 +637,76 @@ function computeBoardData() {
     return m;
   }, {});
   const latestDay = ranked.map(runDay).filter(Boolean).sort().pop() || '';
-  const fastest = winners[0] || null;
-  const pricedWins = winners.filter(r => !isLocal(r) && finite(r.cost_usd) && r.cost_usd > 0);
-  const cheapest = pricedWins.length ? pricedWins.reduce((a, b) => a.cost_usd <= b.cost_usd ? a : b) : null;
+  const fastest = winners.length ? winners.reduce((a, b) => a.turns_used <= b.turns_used ? a : b) : null;
+  const pricedWins = winners.filter(r => runCost(r) != null);
+  const paidWins = winners.filter(r => !isLocal(r) && finite(r.cost_usd) && r.cost_usd > 0);
+  const cheapest = sort === 'cost'
+    ? (pricedWins.length ? pricedWins.reduce((a, b) => runCost(a) <= runCost(b) ? a : b) : null)
+    : (paidWins.length ? paidWins.reduce((a, b) => a.cost_usd <= b.cost_usd ? a : b) : null);
+  const timedWins = winners.filter(r => runTime(r) != null);
+  const fastestTime = timedWins.length ? timedWins.reduce((a, b) => runTime(a) <= runTime(b) ? a : b) : null;
   const locals = ranked.filter(isLocal);
   const bestLocal = locals[0] || null;
-  const winTurns = winners.map(r => r.turns_used).sort((a, b) => a - b);
-  const medianWin = winTurns.length
-    ? (winTurns.length % 2 ? winTurns[(winTurns.length - 1) / 2] : Math.round((winTurns[winTurns.length / 2 - 1] + winTurns[winTurns.length / 2]) / 2))
-    : null;
+  const medianWin = medianOf(winners.map(r => r.turns_used));
+  const medianCost = medianOf(pricedWins.map(runCost));
+  const medianTime = medianOf(timedWins.map(runTime));
   const passPct = ranked.length ? Math.round((winners.length / ranked.length) * 100) : 0;
-  return { ranked, rankMeta, winners, short, nameCounts, latestDay, fastest, cheapest, bestLocal, locals, medianWin, passPct };
+  return {
+    sort, ranked, rankMeta, winners, short, nameCounts, latestDay,
+    fastest, cheapest, fastestTime, bestLocal, locals,
+    medianWin: medianWin != null ? Math.round(medianWin) : null,
+    medianCost, medianTime, pricedWinCount: pricedWins.length, timedWinCount: timedWins.length,
+    passPct
+  };
+}
+
+function buildKpiItems(data, winnersOnly) {
+  const { sort, winners, fastest, cheapest, fastestTime, bestLocal, medianWin, medianCost, medianTime, pricedWinCount, timedWinCount } = data;
+  if (sort === 'cost') {
+    const third = winnersOnly
+      ? { sprite: '', label: 'Median winning cost', name: medianCost != null ? priceText({ cost_usd: medianCost }) : '—', stat: `${pricedWinCount} priced winners`, cls: '' }
+      : { sprite: '', label: 'Fastest wall clock', name: fastestTime ? modelName(fastestTime) : 'None yet', stat: fastestTime ? fmtTime(runTime(fastestTime)) : '—', cls: 'accent-gold' };
+    return [
+      { sprite: cheapest ? trainerSvg(cheapest, 'kpi-sprite') : '', spriteRun: cheapest, label: 'Cheapest Boulder Badge', name: cheapest ? modelName(cheapest) : 'None yet', stat: cheapest ? `${estPlain(cheapest)}${priceText(cheapest)}` : '—', cls: 'accent-gold' },
+      { sprite: '', spriteRun: null, label: 'Fewest turns', name: fastest ? modelName(fastest) : 'None yet', stat: fastest ? `${fmtNum(fastest.turns_used)} turns` : '—', cls: 'accent-gold' },
+      { ...third, spriteRun: null }
+    ];
+  }
+  if (sort === 'time') {
+    const third = winnersOnly
+      ? { sprite: '', label: 'Median winning time', name: medianTime != null ? fmtTime(medianTime) : '—', stat: `${timedWinCount} badge winners`, cls: '' }
+      : { sprite: '', label: 'Cheapest winning run', name: cheapest ? modelName(cheapest) : 'None yet', stat: cheapest ? `${estPlain(cheapest)}${priceText(cheapest)}` : '—', cls: 'accent-gold' };
+    return [
+      { sprite: fastestTime ? trainerSvg(fastestTime, 'kpi-sprite') : '', spriteRun: fastestTime, label: 'Fastest wall clock', name: fastestTime ? modelName(fastestTime) : 'None yet', stat: fastestTime ? fmtTime(runTime(fastestTime)) : '—', cls: 'accent-gold' },
+      { sprite: '', spriteRun: null, label: 'Fewest turns', name: fastest ? modelName(fastest) : 'None yet', stat: fastest ? `${fmtNum(fastest.turns_used)} turns` : '—', cls: 'accent-gold' },
+      { ...third, spriteRun: null }
+    ];
+  }
+  const third = winnersOnly
+    ? { sprite: '', label: 'Median winning run', name: medianWin ? `${fmtNum(medianWin)} turns` : '—', stat: `${winners.length} badge winners`, cls: '' }
+    : { sprite: '', label: 'Furthest local model', name: bestLocal ? modelName(bestLocal) : 'None yet', stat: bestLocal ? `${stopLabel(bestLocal)}${finite(furthestTurn(bestLocal)) ? ' · turn ' + fmtNum(furthestTurn(bestLocal)) : ''}` : '—', cls: 'accent-green' };
+  return [
+    { sprite: fastest ? trainerSvg(fastest, 'kpi-sprite') : '', spriteRun: fastest, label: 'Fastest Boulder Badge', name: fastest ? modelName(fastest) : 'None yet', stat: fastest ? `${fmtNum(fastest.turns_used)} turns` : '—', cls: 'accent-gold' },
+    { sprite: '', spriteRun: null, label: 'Cheapest winning run', name: cheapest ? modelName(cheapest) : 'None yet', stat: cheapest ? `${estPlain(cheapest)}${priceText(cheapest)}` : '—', cls: 'accent-gold' },
+    { ...third, spriteRun: null }
+  ];
 }
 
 function renderShareFrame(data) {
-  const { ranked, rankMeta, winners, short, nameCounts, latestDay, fastest, cheapest, bestLocal, locals, medianWin, passPct } = data;
+  const { sort, ranked, rankMeta, winners, short, nameCounts, latestDay, locals, passPct } = data;
   const cat = state.category;
   const winnersOnly = state.chartView === 'winners';
+  const sm = SORT_META[sort];
+  const scale = metricScale(sort, winners);
 
-  $('frame-kicker').textContent = `PokéBench · ${categoryShort[cat]} Leaderboard · ${latestDay ? formatDay(latestDay) : 'Live'}`;
+  $('frame-kicker').textContent = `PokéBench · ${categoryShort[cat]} Leaderboard${sm.kicker} · ${latestDay ? formatDay(latestDay) : 'Live'}`;
   $('frame-headline').textContent = winnersOnly
     ? `${winners.length} of ${ranked.length} AIs beat Brock.`
     : `${winners.length} AIs beat Brock. ${short.length} ran out of turns.`;
-  $('frame-sub').textContent = `Pokémon Red, new save: beat Brock (1st Gym) in 1,000 turns. ${categoryExplain[cat]} Scored from RAM.`;
+  $('frame-sub').textContent = sm.sub(cat);
   $('pass-badge').innerHTML = `<div class="pass-top"><span class="pass-rate">${passPct}%</span><span class="pass-lbl">beat Brock (${winners.length}/${ranked.length})</span></div><span class="pass-bar" aria-hidden="true"><i style="width:${passPct}%"></i></span>`;
 
-  const kpiItems = winnersOnly ? [
-    {
-      sprite: fastest ? trainerSvg(fastest, 'kpi-sprite') : '',
-      label: 'Fastest Boulder Badge',
-      name: fastest ? modelName(fastest) : 'None yet',
-      stat: fastest ? `${fmtNum(fastest.turns_used)} turns` : '—',
-      cls: 'accent-gold'
-    },
-    {
-      sprite: '',
-      label: 'Cheapest winning run',
-      name: cheapest ? modelName(cheapest) : 'None yet',
-      stat: cheapest ? `${estPlain(cheapest)}${priceText(cheapest)}` : '—',
-      cls: 'accent-gold'
-    },
-    {
-      sprite: '',
-      label: 'Median winning run',
-      name: medianWin ? `${fmtNum(medianWin)} turns` : '—',
-      stat: `${winners.length} badge winners`,
-      cls: ''
-    }
-  ] : [
-    {
-      sprite: fastest ? trainerSvg(fastest, 'kpi-sprite') : '',
-      label: 'Fastest Boulder Badge',
-      name: fastest ? modelName(fastest) : 'None yet',
-      stat: fastest ? `${fmtNum(fastest.turns_used)} turns` : '—',
-      cls: 'accent-gold'
-    },
-    {
-      sprite: '',
-      label: 'Cheapest winning run',
-      name: cheapest ? modelName(cheapest) : 'None yet',
-      stat: cheapest ? `${estPlain(cheapest)}${priceText(cheapest)}` : '—',
-      cls: 'accent-gold'
-    },
-    {
-      sprite: '',
-      label: 'Furthest local model',
-      name: bestLocal ? modelName(bestLocal) : 'None yet',
-      stat: bestLocal ? `${stopLabel(bestLocal)}${finite(furthestTurn(bestLocal)) ? ' · turn ' + fmtNum(furthestTurn(bestLocal)) : ''}` : '—',
-      cls: 'accent-green'
-    }
-  ];
-
+  const kpiItems = buildKpiItems(data, winnersOnly);
   $('kpi-strip').innerHTML = kpiItems.map(k =>
     `<div class="kpi">${k.sprite}<div class="kpi-body"><span class="kpi-label">${esc(k.label)}</span><div class="kpi-val"><strong>${esc(k.name)}</strong><span class="${k.cls}">${esc(k.stat)}</span></div></div></div>`
   ).join('');
@@ -604,23 +714,37 @@ function renderShareFrame(data) {
   const viaTag = r => nameCounts[modelName(r)] > 1 ? `<span class="r-via">${esc(VIA_LABELS[r.provider] || r.provider || '')}</span>` : '';
   const localTag = r => isLocal(r) ? '<span class="r-local">LOCAL</span>' : '';
 
-  const winGrid = [250, 500, 750, 1000];
-  const winRowsHtml = winners.map((r, i) => {
+  const winGrid = scale.ticks.slice(1);
+  const insideAt = sort === 'turns' ? 82 : 76;
+  const winRowsHtml = winners.map(r => {
     const rm = rankMeta.get(r);
-    const pct = Math.min(100, (r.turns_used / 1000) * 100);
-    const inside = pct >= 82;
-    const valHtml = winnersOnly ? `${fmtNum(r.turns_used)} <small>turns</small>` : `${fmtNum(r.turns_used)}t`;
-    const costHtml = winnersOnly ? `<span class="r-cost ${isLocal(r) ? 'free' : ''}">${estPlain(r)}${priceText(r)}</span>` : '';
-    return `<button type="button" class="chart-row ${i === 0 ? 'is-first' : ''}" data-uid="${esc(r.uid)}" title="${esc(modelName(r))}: beat Brock in ${fmtNum(r.turns_used)} turns (${priceText(r)})" aria-label="Rank ${rm.label}, ${esc(modelName(r))}, beat Brock in ${fmtNum(r.turns_used)} turns, open details">
+    const val = sort === 'cost' ? runCost(r) : sort === 'time' ? runTime(r) : r.turns_used;
+    const missing = val == null;
+    const pct = missing ? 0 : Math.min(100, (val / scale.max) * 100);
+    const inside = !missing && pct >= insideAt;
+    const valHtml = sort === 'cost'
+      ? (missing ? '—' : `${estPlain(r)}${priceText(r)}`)
+      : sort === 'time'
+        ? (missing ? '—' : fmtTime(val))
+        : (winnersOnly ? `${fmtNum(r.turns_used)} <small>turns</small>` : `${fmtNum(r.turns_used)}t`);
+    const rightCellHtml = winnersOnly
+      ? (sort === 'turns'
+        ? `<span class="r-cost ${isLocal(r) ? 'free' : ''}">${estPlain(r)}${priceText(r)}</span>`
+        : `<span class="r-cost">${fmtNum(r.turns_used)}t</span>`)
+      : '';
+    const metricPlain = sort === 'cost' ? (missing ? 'unpriced' : `${estPlain(r)}${priceText(r)}`)
+      : sort === 'time' ? fmtTime(val) : `${fmtNum(r.turns_used)} turns`;
+    const titleStr = `${modelName(r)}: beat Brock in ${fmtNum(r.turns_used)} turns · ${estPlain(r)}${priceText(r)} · ${fmtTime(playTime(r))}`;
+    return `<button type="button" class="chart-row ${rm.rank === 1 ? 'is-first' : ''}" data-uid="${esc(r.uid)}" title="${esc(titleStr)}" aria-label="Rank ${rm.label}, ${esc(modelName(r))}, beat Brock, ${esc(metricPlain)}, open details">
       <span class="r-rank">${esc(rm.label)}</span>
       <span class="r-name"><span class="r-name-text">${esc(modelName(r))}</span>${viaTag(r)}${localTag(r)}</span>
-      <span class="r-plot">${winGrid.map(g => `<span class="r-grid" style="left:${g / 10}%"></span>`).join('')}<span class="r-rail"></span><span class="r-bar" style="width:${pct.toFixed(2)}%"></span><span class="r-val ${inside ? 'is-inside' : ''}" style="left:${pct.toFixed(2)}%">${valHtml}</span><span class="r-caret">${ICO_CHEV}</span></span>
-      ${costHtml}
+      <span class="r-plot">${winGrid.map(g => `<span class="r-grid" style="left:${(g / scale.max * 100).toFixed(2)}%"></span>`).join('')}<span class="r-rail"></span>${missing ? '' : `<span class="r-bar" style="width:${pct.toFixed(2)}%"></span>`}<span class="r-val ${missing ? 'is-none' : inside ? 'is-inside' : ''}" style="${missing ? '' : `left:${inside ? pct.toFixed(2) + '%' : `max(4px, ${pct.toFixed(2)}%)`}`}">${valHtml}</span><span class="r-caret">${ICO_CHEV}</span></span>
+      ${rightCellHtml}
     </button>`;
   }).join('');
 
-  const winAxisHtml = `<div class="chart-axis"><span></span><span></span><div class="axis-ticks">${[0, ...winGrid].map((g, idx, arr) =>
-    `<span class="axis-tick ${idx === 0 ? 'first' : idx === arr.length - 1 ? 'last' : ''}" style="left:${g / 10}%">${g === 1000 ? '1,000' : g}</span>`).join('')}</div>${winnersOnly ? '<span></span>' : ''}</div>`;
+  const winAxisHtml = `<div class="chart-axis"><span></span><span></span><div class="axis-ticks">${scale.ticks.map((g, idx, arr) =>
+    `<span class="axis-tick ${idx === 0 ? 'first' : idx === arr.length - 1 ? 'last' : ''}" style="left:${(g / scale.max * 100).toFixed(2)}%">${esc(scale.fmt(g))}</span>`).join('')}</div>${winnersOnly ? '<span></span>' : ''}</div>`;
 
   const rvbFiller = (!winnersOnly && short.length - winners.length >= 3)
     ? `<div class="rvb-callout"><strong>Why RVB is harder than TAB</strong>Models see only raw 160×144 Game Boy frames — no RAM map, no coordinates, no HP numbers.</div>` : '';
@@ -629,8 +753,8 @@ function renderShareFrame(data) {
     <div class="col-head">
       <h2>${ICO_BADGE} Beat Brock <span class="col-count">${winners.length}</span></h2>
       <div class="col-head-right">
-        <span class="dir-pill">${ICO_DOWN} Lower is better</span>
-        ${winnersOnly ? '<span class="col-cost-hdr">Cost</span>' : ''}
+        <span class="dir-pill">${ICO_DOWN} ${esc(sm.pill)}</span>
+        ${winnersOnly ? `<span class="col-cost-hdr">${esc(sm.rightHdr)}</span>` : ''}
       </div>
     </div>
     <div class="chart-rows">${winRowsHtml || '<div class="empty">No badge winners yet.</div>'}${rvbFiller}</div>
@@ -643,11 +767,16 @@ function renderShareFrame(data) {
     const none = r.furthest_index < 0;
     const pct = none ? 0 : stopX(r.furthest_index);
     const ft = furthestTurn(r);
-    const turnNote = finite(ft) ? ` <small>${fmtNum(ft)}t</small>` : '';
-    return `<button type="button" class="chart-row" data-uid="${esc(r.uid)}" title="${esc(modelName(r))}: ${esc(milestoneLabel(r))}${finite(ft) ? ' (first reached turn ' + fmtNum(ft) + ')' : ''}" aria-label="Rank ${rm.label}, ${esc(modelName(r))}, ${esc(stopLabel(r))}, open details">
+    const metricNote = sort === 'cost'
+      ? ` <small>${esc(estPlain(r) + priceText(r))}</small>`
+      : sort === 'time'
+        ? ` <small>${esc(fmtTime(playTime(r)))}</small>`
+        : (finite(ft) ? ` <small>${fmtNum(ft)}t</small>` : '');
+    const titleDetail = `${milestoneLabel(r)}${finite(ft) ? ' · turn ' + fmtNum(ft) : ''} · ${estPlain(r)}${priceText(r)} · ${fmtTime(playTime(r))}`;
+    return `<button type="button" class="chart-row" data-uid="${esc(r.uid)}" title="${esc(modelName(r))}: ${esc(titleDetail)}" aria-label="Rank ${rm.label}, ${esc(modelName(r))}, ${esc(stopLabel(r))}, open details">
       <span class="r-rank">${esc(rm.label)}</span>
       <span class="r-name"><span class="r-name-text">${esc(modelName(r))}</span>${viaTag(r)}${localTag(r)}</span>
-      <span class="r-plot">${[0, 3, 6, 8].map(s => `<span class="r-grid" style="left:${stopX(s)}%"></span>`).join('')}${none ? '' : `<span class="r-bar short" style="width:${pct.toFixed(2)}%"></span>`}<span class="r-val ${none ? 'is-none' : ''}" style="left:${pct.toFixed(2)}%">${esc(stopLabel(r))}${turnNote}</span><span class="r-caret">${ICO_CHEV}</span></span>
+      <span class="r-plot">${[0, 3, 6, 8].map(s => `<span class="r-grid" style="left:${stopX(s)}%"></span>`).join('')}${none ? '' : `<span class="r-bar short" style="width:${pct.toFixed(2)}%"></span>`}<span class="r-val ${none ? 'is-none' : ''}" style="left:${pct.toFixed(2)}%">${esc(stopLabel(r))}${metricNote}</span><span class="r-caret">${ICO_CHEV}</span></span>
     </button>`;
   }).join('');
 
@@ -664,12 +793,13 @@ function renderShareFrame(data) {
 
   const gridEl = $('chart-grid');
   gridEl.classList.toggle('single', winnersOnly);
+  gridEl.classList.toggle('sort-wide', sort !== 'turns');
   gridEl.innerHTML = winnersOnly ? winColHtml : winColHtml + shortColHtml;
 
   const localWinCount = winners.filter(isLocal).length;
   $('frame-legend').innerHTML = winnersOnly
     ? `<span class="leg-item"><i class="leg-swatch win"></i>Boulder Badge (${localWinCount}/${locals.length} local)</span><span>≈ API-equiv subscription · — pricing unavailable</span><span class="frame-tagline">Billions of parameters vs. one old man.</span>`
-    : `<span class="leg-item"><i class="leg-swatch win"></i>Beat Brock (budget used)</span><span class="leg-item"><i class="leg-swatch short"></i>Ran out (furthest stop + hit turn)</span><span class="frame-tagline">Billions of parameters vs. one old man.</span>`;
+    : `<span class="leg-item"><i class="leg-swatch win"></i>${esc(sm.legWin)}</span><span class="leg-item"><i class="leg-swatch short"></i>${esc(sm.legShort)}</span><span class="frame-tagline">Billions of parameters vs. one old man.</span>`;
 
   $('jump-cards-text').textContent = `Browse all ${ranked.length} trainer cards`;
 }
@@ -702,12 +832,14 @@ function buildFilterChrome(data) {
 }
 
 function renderCardGrid(data, announce = false) {
-  const { ranked, rankMeta, nameCounts } = data;
+  const { sort, ranked, rankMeta, nameCounts } = data;
 
   document.querySelectorAll('#type-filters [data-filter]').forEach(btn => {
     btn.setAttribute('aria-pressed', String(btn.dataset.filter === state.filter));
   });
   $('stop-filter').value = String(state.stop);
+  if ($('sort-select')) $('sort-select').value = state.sort;
+  if ($('cards-sub')) $('cards-sub').textContent = SORT_META[sort].cardsSub;
 
   const q = state.query.trim().toLowerCase();
   const shown = ranked.filter(r => {
@@ -749,8 +881,9 @@ function renderCardGrid(data, announce = false) {
           ${trainerSvg(run, 't-sprite')}
         </div>
         <div class="kv">
-          <div><div class="kv-label">Turns</div><div class="kv-value">${fmtNum(run.turns_used)}${done ? '<small> /1k</small>' : ''}</div></div>
-          <div><div class="kv-label">Run cost</div><div class="kv-value ${isLocal(run) ? 'free' : ''}" ${costMissing ? 'title="Pricing unavailable / unmetered"' : ''}>${estMark(run)}${priceText(run)}</div></div>
+          <div class="${sort === 'turns' ? 'is-sort-key' : ''}"><div class="kv-label">Turns</div><div class="kv-value">${fmtNum(run.turns_used)}${done ? '<small>/1k</small>' : ''}</div></div>
+          <div class="${sort === 'cost' ? 'is-sort-key' : ''}"><div class="kv-label">Cost</div><div class="kv-value ${isLocal(run) ? 'free' : ''}" ${costMissing ? 'title="Pricing unavailable / unmetered"' : ''}>${estMark(run)}${priceText(run)}</div></div>
+          <div class="${sort === 'time' ? 'is-sort-key' : ''}"><div class="kv-label">Time</div><div class="kv-value">${fmtTime(playTime(run))}</div></div>
         </div>
         <div class="pips ${done ? 'won' : ''}" title="${Math.max(0, run.furthest_index + 1)} of 10 milestones reached" aria-hidden="true">${pips}</div>
         ${otherModeLine(run)}
@@ -778,9 +911,13 @@ function syncCategoryAndViewState() {
   document.querySelectorAll('#categories [data-category]').forEach(btn => {
     btn.setAttribute('aria-pressed', String(btn.dataset.category === state.category));
   });
+  document.querySelectorAll('#sort-mode [data-sort]').forEach(btn => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.sort === state.sort));
+  });
   document.querySelectorAll('#chart-mode [data-view]').forEach(btn => {
     btn.setAttribute('aria-pressed', String(btn.dataset.view === state.chartView));
   });
+  if ($('sort-select')) $('sort-select').value = state.sort;
 }
 
 let cachedBoardData = null;
@@ -837,9 +974,11 @@ function drawPixelTrainerCanvas(ctx, x, y, scale, capColor) {
 async function buildShareCanvas(snap = boardSnapshot()) {
   if (document.fonts && document.fonts.ready) await document.fonts.ready;
   const data = snap.data;
-  const { ranked, rankMeta, winners, short, nameCounts, latestDay, fastest, cheapest, bestLocal, medianWin, passPct } = data;
+  const { sort, ranked, rankMeta, winners, short, nameCounts, latestDay, passPct } = data;
   const winnersOnly = snap.view === 'winners';
   const cat = snap.cat;
+  const sm = SORT_META[sort];
+  const mScale = metricScale(sort, winners);
 
   const scale = 2;
   const W = 1080;
@@ -887,7 +1026,7 @@ async function buildShareCanvas(snap = boardSnapshot()) {
   const tx = innerX + 74;
   ctx.fillStyle = '#4e473b';
   ctx.font = '600 12px "IBM Plex Mono", monospace';
-  ctx.fillText(`POKÉBENCH · ${categoryShort[cat]} LEADERBOARD · ${(latestDay ? formatDay(latestDay) : 'LIVE').toUpperCase()}`, tx, y + 14);
+  ctx.fillText(`POKÉBENCH · ${categoryShort[cat]} LEADERBOARD${sm.kicker.toUpperCase()} · ${(latestDay ? formatDay(latestDay) : 'LIVE').toUpperCase()}`, tx, y + 14);
 
   ctx.fillStyle = '#1b1915';
   ctx.font = '700 34px "Space Grotesk", system-ui, sans-serif';
@@ -896,7 +1035,7 @@ async function buildShareCanvas(snap = boardSnapshot()) {
 
   ctx.fillStyle = '#4e473b';
   ctx.font = '400 13.5px "Space Grotesk", system-ui, sans-serif';
-  ctx.fillText(`Pokémon Red, new save: beat Brock (1st Gym) in 1,000 turns. ${categoryExplain[cat]} Scored from RAM.`, tx, y + 75);
+  ctx.fillText(sm.sub(cat), tx, y + 75);
 
   const pbW = 148, pbH = 54, pbX = innerX + innerW - pbW, pbY = y + 6;
   ctx.fillStyle = '#fcf3d1'; ctx.strokeStyle = '#1b1915'; ctx.lineWidth = 2;
@@ -919,15 +1058,13 @@ async function buildShareCanvas(snap = boardSnapshot()) {
   ctx.moveTo(innerX, y + kpiH); ctx.lineTo(innerX + innerW, y + kpiH);
   ctx.stroke();
 
-  const kpis = winnersOnly ? [
-    { sprite: fastest, label: 'FASTEST BOULDER BADGE', name: fastest ? modelName(fastest) : 'None', stat: fastest ? `${fmtNum(fastest.turns_used)} turns` : '—', color: '#7a5404' },
-    { sprite: null, label: 'CHEAPEST WINNING RUN', name: cheapest ? modelName(cheapest) : 'None', stat: cheapest ? `${estPlain(cheapest)}${priceText(cheapest)}` : '—', color: '#7a5404' },
-    { sprite: null, label: 'MEDIAN WINNING RUN', name: medianWin ? `${fmtNum(medianWin)} turns` : '—', stat: `${winners.length} badge winners`, color: '#4e473b' }
-  ] : [
-    { sprite: fastest, label: 'FASTEST BOULDER BADGE', name: fastest ? modelName(fastest) : 'None', stat: fastest ? `${fmtNum(fastest.turns_used)} turns` : '—', color: '#7a5404' },
-    { sprite: null, label: 'CHEAPEST WINNING RUN', name: cheapest ? modelName(cheapest) : 'None', stat: cheapest ? `${estPlain(cheapest)}${priceText(cheapest)}` : '—', color: '#7a5404' },
-    { sprite: null, label: 'FURTHEST LOCAL MODEL', name: bestLocal ? modelName(bestLocal) : 'None', stat: bestLocal ? `${stopLabel(bestLocal)}${finite(furthestTurn(bestLocal)) ? ' · ' + fmtNum(furthestTurn(bestLocal)) + 't' : ''}` : '—', color: '#215730' }
-  ];
+  const kpis = buildKpiItems(data, winnersOnly).map(k => ({
+    sprite: k.spriteRun || null,
+    label: k.label.toUpperCase(),
+    name: k.name === 'None yet' ? 'None' : k.name,
+    stat: k.stat.replace(' · turn ', ' · ').replace(/(\d)$/, m => k.label.includes('local') ? m + 't' : m),
+    color: k.cls === 'accent-green' ? '#215730' : k.cls === 'accent-gold' ? '#7a5404' : '#4e473b'
+  }));
   const kw = innerW / 3;
   kpis.forEach((k, i) => {
     const kx = innerX + i * kw;
@@ -950,7 +1087,7 @@ async function buildShareCanvas(snap = boardSnapshot()) {
 
   y += kpiH + 18;
 
-  const drawPanel = ({ topY, title, count, note, rows, kind, rowH, showCost }) => {
+  const drawPanel = ({ topY, title, count, note, rows, kind, rowH, showRight }) => {
     ctx.fillStyle = '#1b1915';
     ctx.font = `700 ${winnersOnly ? 18 : 16}px "Space Grotesk", system-ui, sans-serif`;
     ctx.fillText(title, innerX, topY + 18);
@@ -961,11 +1098,11 @@ async function buildShareCanvas(snap = boardSnapshot()) {
     ctx.fillStyle = '#1b1915'; ctx.font = '700 12px "IBM Plex Mono", monospace';
     ctx.textAlign = 'center'; ctx.fillText(String(count), innerX + tw + 25, topY + 16); ctx.textAlign = 'left';
 
-    const dirLabel = kind === 'win' ? 'LOWER IS BETTER' : 'FURTHER IS BETTER';
+    const dirLabel = kind === 'win' ? sm.pillCanvas : 'FURTHER IS BETTER';
     ctx.font = '700 10.5px "IBM Plex Mono", monospace';
     const pillTxtW = ctx.measureText(dirLabel).width;
     const dPillW = pillTxtW + 28, dPillH = 20;
-    const dPillRight = showCost ? innerX + innerW - 84 : innerX + innerW;
+    const dPillRight = showRight ? innerX + innerW - 84 : innerX + innerW;
     const dPillX = dPillRight - dPillW;
     ctx.fillStyle = kind === 'win' ? '#fcf3d1' : '#d9ebcc';
     ctx.strokeStyle = '#1b1915'; ctx.lineWidth = 1.4;
@@ -985,9 +1122,9 @@ async function buildShareCanvas(snap = boardSnapshot()) {
     ctx.textAlign = 'left';
     ctx.fillText(dirLabel, dPillX + 19, topY + 15.5);
 
-    if (showCost) {
+    if (showRight) {
       ctx.fillStyle = '#4e473b'; ctx.font = '600 11px "IBM Plex Mono", monospace';
-      ctx.textAlign = 'right'; ctx.fillText('COST', innerX + innerW, topY + 16.5);
+      ctx.textAlign = 'right'; ctx.fillText(sm.rightHdr.toUpperCase(), innerX + innerW, topY + 16.5);
       ctx.textAlign = 'left';
     } else if (note) {
       ctx.fillStyle = '#4e473b'; ctx.font = '500 11px "IBM Plex Mono", monospace';
@@ -1000,13 +1137,13 @@ async function buildShareCanvas(snap = boardSnapshot()) {
 
     const rankW = 36;
     const nameW = winnersOnly ? 230 : 258;
-    const costW = showCost ? 84 : 0;
-    const valGutter = kind === 'win' ? (winnersOnly ? 92 : 68) : 138;
+    const costW = showRight ? 84 : 0;
+    const valGutter = kind === 'win' ? (winnersOnly ? 96 : (sort === 'turns' ? 68 : 82)) : (sort === 'turns' ? 138 : 156);
     const plotX = innerX + rankW + nameW;
     const plotW = innerW - rankW - nameW - valGutter - costW;
     const rowsTop = topY + colHeadH;
 
-    const gridFracs = kind === 'win' ? [0.25, 0.5, 0.75, 1.0] : [0.1, 0.4, 0.7, 0.9];
+    const gridFracs = kind === 'win' ? mScale.ticks.slice(1).map(v => v / mScale.max) : [0.1, 0.4, 0.7, 0.9];
     ctx.save();
     ctx.strokeStyle = '#d8cea9'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
     gridFracs.forEach(f => {
@@ -1017,12 +1154,13 @@ async function buildShareCanvas(snap = boardSnapshot()) {
 
     rows.forEach((r, i) => {
       const rm = rankMeta.get(r);
+      const isFirst = kind === 'win' && rm.rank === 1;
       const ry = rowsTop + i * rowH;
-      if (kind === 'win' && i === 0) {
+      if (isFirst) {
         ctx.fillStyle = 'rgba(246, 213, 98, 0.34)';
         roundRectPath(ctx, innerX - 6, ry + 1, innerW + 12, rowH - 2, 4); ctx.fill();
       }
-      ctx.fillStyle = (kind === 'win' && i === 0) ? '#1b1915' : '#635a4b';
+      ctx.fillStyle = isFirst ? '#1b1915' : '#635a4b';
       ctx.font = `600 ${winnersOnly ? 14 : 12.5}px "IBM Plex Mono", monospace`;
       ctx.textAlign = 'right';
       ctx.fillText(rm.label, innerX + rankW - 10, ry + rowH * 0.66);
@@ -1033,7 +1171,7 @@ async function buildShareCanvas(snap = boardSnapshot()) {
       const viaStr = nameCounts[mName] > 1 ? (VIA_LABELS[r.provider] || r.provider || '') : '';
       const extraW = (isLoc ? 50 : 0) + (viaStr ? 76 : 0) + 12;
       ctx.fillStyle = '#1b1915';
-      ctx.font = `${(kind === 'win' && i === 0) ? '700' : '600'} ${winnersOnly ? 16 : 14}px "Space Grotesk", system-ui, sans-serif`;
+      ctx.font = `${isFirst ? '700' : '600'} ${winnersOnly ? 16 : 14}px "Space Grotesk", system-ui, sans-serif`;
       const dispName = truncateText(ctx, mName, nameW - extraW);
       ctx.fillText(dispName, innerX + rankW, ry + rowH * 0.66);
       let cursorX = innerX + rankW + ctx.measureText(dispName).width;
@@ -1049,9 +1187,12 @@ async function buildShareCanvas(snap = boardSnapshot()) {
         ctx.fillText('LOCAL', cursorX + 11.5, ry + rowH * 0.5 + 3.5);
       }
 
-      const isNone = kind === 'short' && r.furthest_index < 0;
-      const frac = kind === 'win' ? Math.min(1, r.turns_used / 1000) : (isNone ? 0 : (r.furthest_index + 1) / 10);
-      const bh = winnersOnly ? 20 : (kind === 'win' && i === 0 ? 16 : 14);
+      const winVal = sort === 'cost' ? runCost(r) : sort === 'time' ? runTime(r) : r.turns_used;
+      const isNone = kind === 'short' ? r.furthest_index < 0 : winVal == null;
+      const frac = kind === 'win'
+        ? (isNone ? 0 : Math.min(1, winVal / mScale.max))
+        : (isNone ? 0 : (r.furthest_index + 1) / 10);
+      const bh = winnersOnly ? 20 : (isFirst ? 16 : 14);
       const by = ry + (rowH - bh) / 2;
 
       if (kind === 'win') {
@@ -1061,7 +1202,7 @@ async function buildShareCanvas(snap = boardSnapshot()) {
 
       const bw = isNone ? 0 : Math.max(5, frac * plotW);
       if (bw > 0) {
-        ctx.fillStyle = kind === 'win' ? (i === 0 ? '#e9b21c' : '#dfa922') : '#437f52';
+        ctx.fillStyle = kind === 'win' ? (isFirst ? '#e9b21c' : '#dfa922') : '#437f52';
         ctx.strokeStyle = '#1b1915'; ctx.lineWidth = 1.6;
         roundRectPath(ctx, plotX, by, bw, bh, [0, 3, 3, 0]); ctx.fill(); ctx.stroke();
       }
@@ -1069,30 +1210,39 @@ async function buildShareCanvas(snap = boardSnapshot()) {
       ctx.fillStyle = isNone ? '#4e473b' : '#1b1915';
       ctx.font = `${isNone ? '500' : '700'} ${winnersOnly ? 14 : 12.5}px "IBM Plex Mono", monospace`;
       if (kind === 'win') {
-        const valStr = winnersOnly ? `${fmtNum(r.turns_used)} turns` : `${fmtNum(r.turns_used)}t`;
-        if (frac >= 0.82) {
+        const valStr = sort === 'cost'
+          ? (isNone ? '—' : `${estPlain(r)}${priceText(r)}`)
+          : sort === 'time'
+            ? (isNone ? '—' : fmtTime(winVal))
+            : (winnersOnly ? `${fmtNum(r.turns_used)} turns` : `${fmtNum(r.turns_used)}t`);
+        const insideAt = sort === 'turns' ? 0.82 : 0.76;
+        if (!isNone && frac >= insideAt) {
           ctx.textAlign = 'right';
           ctx.fillText(valStr, plotX + bw - 8, ry + rowH * 0.67);
           ctx.textAlign = 'left';
         } else {
-          ctx.fillText(valStr, plotX + bw + 8, ry + rowH * 0.67);
+          ctx.fillText(valStr, plotX + bw + (isNone ? 2 : 8), ry + rowH * 0.67);
         }
       } else {
         const stopTxt = stopLabel(r);
         ctx.fillText(stopTxt, plotX + bw + (isNone ? 2 : 8), ry + rowH * 0.67);
         const ft = furthestTurn(r);
-        if (finite(ft)) {
+        const noteStr = sort === 'cost' ? ` ${estPlain(r)}${priceText(r)}`
+          : sort === 'time' ? ` ${fmtTime(playTime(r))}`
+          : (finite(ft) ? ` ${fmtNum(ft)}t` : '');
+        if (noteStr) {
           const sw = ctx.measureText(stopTxt).width;
           ctx.fillStyle = '#635a4b'; ctx.font = '500 11px "IBM Plex Mono", monospace';
-          ctx.fillText(` ${fmtNum(ft)}t`, plotX + bw + 8 + sw, ry + rowH * 0.67);
+          ctx.fillText(noteStr, plotX + bw + (isNone ? 2 : 8) + sw, ry + rowH * 0.67);
         }
       }
 
-      if (showCost) {
-        ctx.fillStyle = isLoc ? '#215730' : '#4e473b';
+      if (showRight) {
+        const isCostCol = sort === 'turns';
+        ctx.fillStyle = (isCostCol && isLoc) ? '#215730' : '#4e473b';
         ctx.font = `600 ${winnersOnly ? 13.5 : 12}px "IBM Plex Mono", monospace`;
         ctx.textAlign = 'right';
-        ctx.fillText(`${estPlain(r)}${priceText(r)}`, innerX + innerW, ry + rowH * 0.67);
+        ctx.fillText(isCostCol ? `${estPlain(r)}${priceText(r)}` : `${fmtNum(r.turns_used)}t`, innerX + innerW, ry + rowH * 0.67);
         ctx.textAlign = 'left';
       }
     });
@@ -1110,7 +1260,11 @@ async function buildShareCanvas(snap = boardSnapshot()) {
     }
 
     const ticks = kind === 'win'
-      ? [[0, '0', 'left'], [0.25, '250', 'center'], [0.5, '500', 'center'], [0.75, '750', 'center'], [1, '1,000 max', 'right']]
+      ? mScale.ticks.map((v, idx, arr) => [
+          v / mScale.max,
+          idx === arr.length - 1 ? mScale.fmtCanvasLast : mScale.fmt(v),
+          idx === 0 ? 'left' : idx === arr.length - 1 ? 'right' : 'center'
+        ])
       : [[0.1, 'House', 'center'], [0.4, 'Viridian', 'center'], [0.7, 'Forest', 'center'], [0.9, 'Gym', 'center']];
     ticks.forEach(([f, lbl, align]) => {
       ctx.fillStyle = f === 1 ? '#1b1915' : '#4e473b';
@@ -1125,14 +1279,14 @@ async function buildShareCanvas(snap = boardSnapshot()) {
   let nextY = drawPanel({
     topY: y, title: 'Beat Brock', count: winners.length,
     note: '', rows: winners, kind: 'win',
-    rowH: rowHWin, showCost: true
+    rowH: rowHWin, showRight: true
   });
 
   if (!winnersOnly) {
     drawPanel({
       topY: nextY + sectionGap - 8, title: 'Ran out of turns', count: short.length,
-      note: 'ties by first hit', rows: short, kind: 'short',
-      rowH: rowHShort, showCost: false
+      note: sm.shortNote, rows: short, kind: 'short',
+      rowH: rowHShort, showRight: false
     });
   }
 
@@ -1149,8 +1303,8 @@ async function buildShareCanvas(snap = boardSnapshot()) {
     ctx.fillText(label, lx, fy + 22);
     lx += ctx.measureText(label).width + 16;
   };
-  drawSwatch('#dfa922', 'Beat Brock (turns + cost)');
-  if (!winnersOnly) drawSwatch('#437f52', 'Ran out (furthest stop + hit turn)');
+  drawSwatch('#dfa922', sm.legWinCanvas);
+  if (!winnersOnly) drawSwatch('#437f52', sm.legShort);
   ctx.fillStyle = '#635a4b'; ctx.font = '500 11px "IBM Plex Mono", monospace';
   const line2 = winnersOnly
     ? `${short.length} more ran out · ≈ API-equiv · — price N/A · Billions of parameters vs. one old man.`
@@ -1179,7 +1333,7 @@ $('btn-download-png').addEventListener('click', async () => {
     const snap = boardSnapshot();
     const canvas = await buildShareCanvas(snap);
     const link = document.createElement('a');
-    link.download = `pokebench-${snap.cat}-${snap.view}.png`;
+    link.download = `pokebench-${snap.cat}-${snap.view}${snap.sort !== 'turns' ? '-' + snap.sort : ''}.png`;
     link.href = canvas.toDataURL('image/png');
     link.click();
     showToast('Saved 2x PNG!');
@@ -1200,8 +1354,16 @@ $('btn-copy-png').addEventListener('click', async () => {
 });
 
 /* ---- Event wiring ---- */
+function setSortMode(mode) {
+  if (!['turns', 'cost', 'time'].includes(mode) || state.sort === mode) return;
+  state.sort = mode;
+  syncUrl();
+  renderAll(false);
+  $('announcer').textContent = `Sorted by ${SORT_META[mode].label.toLowerCase()}.`;
+}
 document.querySelector('.page').addEventListener('click', e => {
   const catBtn = e.target.closest('[data-category]');
+  const sortBtn = e.target.closest('[data-sort]');
   const viewBtn = e.target.closest('[data-view]');
   const fBtn = e.target.closest('[data-filter]');
   const resetBtn = e.target.closest('[data-reset-filters]');
@@ -1212,6 +1374,8 @@ document.querySelector('.page').addEventListener('click', e => {
     syncUrl();
     renderAll(true);
     $('announcer').textContent = `Switched to ${categoryNames[state.category] || 'TAB vs RVB comparison'}.`;
+  } else if (sortBtn) {
+    setSortMode(sortBtn.dataset.sort);
   } else if (viewBtn) {
     state.chartView = viewBtn.dataset.view;
     syncUrl();
@@ -1230,6 +1394,7 @@ document.querySelector('.page').addEventListener('click', e => {
     if (run) openModal(run, runBtn);
   }
 });
+$('sort-select').addEventListener('change', e => setSortMode(e.target.value));
 $('stop-filter').addEventListener('change', e => {
   state.stop = e.target.value;
   renderCardGrid(cachedBoardData || computeBoardData(), true);
@@ -1324,8 +1489,8 @@ const betterRun = (a, b) => a.furthest_index !== b.furthest_index ? a.furthest_i
 function boardSnapshot() {   // the board a PNG export shows; Compare has no poster, so use the last board
   const cat = state.category === 'compare' ? state.lastBoard || 'tab' : state.category;
   const prev = state.category; state.category = cat;
-  const data = computeBoardData(); state.category = prev;
-  return { cat, view: state.chartView, data };
+  const data = computeBoardData(state.sort); state.category = prev;
+  return { cat, view: state.chartView, sort: state.sort, data };
 }
 const otherCat = run => categoryOf(run) === 'tab' ? 'rvb' : 'tab';
 function bestByModel() {   // best run per model per category, by the board's own ranking

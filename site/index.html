@@ -63,6 +63,12 @@
   <div class="board-bar">
     <div class="seg-group" id="categories" role="group" aria-label="Leaderboard category"></div>
     <div class="bar-right">
+      <div class="seg-group sort-group" id="sort-mode" role="group" aria-label="Sort leaderboard by">
+        <span class="seg-prefix" aria-hidden="true">Sort</span>
+        <button type="button" class="seg-btn" data-sort="turns" aria-pressed="true">Turns</button>
+        <button type="button" class="seg-btn" data-sort="cost" aria-pressed="false">Cost</button>
+        <button type="button" class="seg-btn" data-sort="time" aria-pressed="false">Wall clock</button>
+      </div>
       <div class="seg-group" id="chart-mode" role="group" aria-label="Breakdown chart view">
         <button type="button" class="seg-btn" data-view="full" aria-pressed="true">Full board</button>
         <button type="button" class="seg-btn" data-view="winners" aria-pressed="false">Beat Brock only</button>
@@ -120,10 +126,15 @@
     <div class="cards-head">
       <div class="cards-title-group">
         <h2>Trainer cards <span class="cards-count" id="cards-count"></span></h2>
-        <p class="cards-sub">Ranked by furthest stop, then fewest turns (lower is better). Select any trainer for the animated pixel Kanto replay or VOD.</p>
+        <p class="cards-sub" id="cards-sub">Ranked by furthest stop, then fewest turns (lower is better). Select any trainer for the animated pixel Kanto replay or VOD.</p>
       </div>
       <div class="cards-controls">
         <div class="filter-pills" id="type-filters" role="group" aria-label="Filter trainer cards"></div>
+        <select class="control-select" id="sort-select" aria-label="Sort trainer cards">
+          <option value="turns">Sort: Turns</option>
+          <option value="cost">Sort: Cost</option>
+          <option value="time">Sort: Wall clock</option>
+        </select>
         <select class="control-select" id="stop-filter" aria-label="Filter by furthest milestone"></select>
         <input class="control-search" id="search-input" type="search" placeholder="Search model..." aria-label="Search models by name">
       </div>
