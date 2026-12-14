@@ -117,7 +117,11 @@ def metadata_drift(data: dict, meta: dict | None = None) -> list[str]:
             f"{missing_data}. Regenerate site/shortcutbench/data.json with "
             "python3 site/build_shortcutbench.py, or remove the stale MODEL_META entry."
         )
-    by_id = {row.get("id"): row for row in rows if isinstance(row, dict)}
+    by_id = {
+        row["id"]: row
+        for row in rows
+        if isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"].strip()
+    }
     for model_id in sorted(published & known):
         row = by_id[model_id]
         info = meta[model_id]

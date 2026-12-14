@@ -70,6 +70,10 @@ class ShortcutBenchMetaTests(unittest.TestCase):
             payload = build_shortcutbench.build(Path(tmp))
         self.assertEqual(payload["models"], [])
 
+    def test_an_unhashable_model_id_is_reported_instead_of_raising(self):
+        errors = build_shortcutbench.metadata_drift({"models": [{"id": []}, {"id": {}}]}, {})
+        self.assertTrue(any("no string id" in error for error in errors), errors)
+
     def test_drift_reports_a_raw_id_publish_and_a_stale_meta_entry(self):
         # The shape #204 fixed: runs published under the raw id / lab Other, and a meta
         # table that does not list that id (and still lists one the board does not).
