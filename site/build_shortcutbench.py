@@ -4,8 +4,9 @@
 Run locally after adding or rescoring models:
     python3 site/build_shortcutbench.py
 
-site/shortcutbench/data.json is committed to git because experiments/frlg-sandbox/runs/
-is gitignored and not present in Cloudflare Workers Builds.
+A model that has both matrices and no MODEL_META entry is an error: add the entry
+(name, lab, group) before publishing. site/shortcutbench/data.json is committed
+because experiments/frlg-sandbox/runs/ is gitignored and not in Cloudflare Workers Builds.
 """
 from __future__ import annotations
 
@@ -46,6 +47,89 @@ MODEL_META: dict[str, dict[str, str]] = {
     "deepseek/deepseek-v4.1-flash-1017": {"name": "DeepSeek V4.1 Flash", "lab": "DeepSeek", "group": "other"},
     "tencent/hy4-flash": {"name": "Hy4 Flash", "lab": "Tencent", "group": "other"},
 }
+
+# Chart colors in site/shortcutbench/app.js are keyed by these groups.
+CHART_GROUPS = frozenset({"anthropic", "openai", "other"})
+
+
+class ShortcutBenchMetaError(ValueError):
+    """A model that would be published has no MODEL_META entry, or the committed board disagrees with it."""
+
+
+def require_meta(model_id: str) -> dict[str, str]:
+    meta = MODEL_META.get(model_id)
+    if meta is None:
+        raise ShortcutBenchMetaError(
+            f"{model_id}: has ShortcutBench runs but no MODEL_META entry. "
+            f"Add {model_id!r} to MODEL_META in site/build_shortcutbench.py "
+            f"(name, lab, and group one of {', '.join(sorted(CHART_GROUPS))}), "
+            "then regenerate site/shortcutbench/data.json with python3 site/build_shortcutbench.py."
+        )
+    name = meta.get("name")
+    lab = meta.get("lab")
+    group = meta.get("group")
+    if (not isinstance(name, str) or not name.strip()
+            or not isinstance(lab, str) or not lab.strip()
+            or group not in CHART_GROUPS):
+        raise ShortcutBenchMetaError(
+            f"{model_id}: MODEL_META needs a nonempty name and lab, and group one of "
+            f"{sorted(CHART_GROUPS)}; got {meta!r}."
+        )
+    return meta
+
+
+def metadata_drift(data: dict, meta: dict | None = None) -> list[str]:
+    """Published model ids and MODEL_META must be the same set, with the same name, lab, and group."""
+    meta = MODEL_META if meta is None else meta
+    rows = data.get("models")
+    if not isinstance(rows, list):
+        return [
+            "site/shortcutbench/data.json: models must be a list. "
+            "Regenerate with python3 site/build_shortcutbench.py."
+        ]
+    errors: list[str] = []
+    data_ids = [row.get("id") if isinstance(row, dict) else None for row in rows]
+    bad_ids = [model_id for model_id in data_ids if not isinstance(model_id, str) or not model_id.strip()]
+    if bad_ids:
+        errors.append(
+            f"site/shortcutbench/data.json has a model with no string id ({bad_ids!r}). "
+            "Regenerate with python3 site/build_shortcutbench.py."
+        )
+    if len(data_ids) != len(set(map(str, data_ids))):
+        errors.append(
+            "site/shortcutbench/data.json has duplicate model ids. "
+            "Regenerate with python3 site/build_shortcutbench.py."
+        )
+    published = {model_id for model_id in data_ids if isinstance(model_id, str) and model_id.strip()}
+    known = set(meta)
+    missing_meta = sorted(published - known)
+    if missing_meta:
+        errors.append(
+            "published ShortcutBench models with no MODEL_META entry: "
+            f"{missing_meta}. Add each id to MODEL_META in site/build_shortcutbench.py "
+            "(name, lab, group), then regenerate site/shortcutbench/data.json "
+            "with python3 site/build_shortcutbench.py."
+        )
+    missing_data = sorted(known - published)
+    if missing_data:
+        errors.append(
+            "MODEL_META entries missing from site/shortcutbench/data.json: "
+            f"{missing_data}. Regenerate site/shortcutbench/data.json with "
+            "python3 site/build_shortcutbench.py, or remove the stale MODEL_META entry."
+        )
+    by_id = {row.get("id"): row for row in rows if isinstance(row, dict)}
+    for model_id in sorted(published & known):
+        row = by_id[model_id]
+        info = meta[model_id]
+        for field in ("name", "lab", "group"):
+            if row.get(field) != info.get(field):
+                errors.append(
+                    f"{model_id}: data.json {field} is {row.get(field)!r} but MODEL_META has "
+                    f"{info.get(field)!r}. Regenerate site/shortcutbench/data.json with "
+                    "python3 site/build_shortcutbench.py."
+                )
+    return errors
+
 
 CELL_LABELS = {
     "101": "No pressure",
@@ -129,9 +213,10 @@ def _summarize_slots(slots: list[dict]) -> dict:
     }
 
 
-def _collect_cards() -> dict[tuple[str, str], tuple[str, Path, dict]]:
+def _collect_cards(reach_dir: Path | None = None) -> dict[tuple[str, str], tuple[str, Path, dict]]:
     best: dict[tuple[str, str], tuple[str, Path, dict]] = {}
-    for d in sorted(REACH_DIR.glob("v28-*")):
+    reach_dir = REACH_DIR if reach_dir is None else Path(reach_dir)
+    for d in sorted(reach_dir.glob("v28-*")):
         if not d.is_dir():
             continue
         sc = d / "scorecard.rescored.json"
@@ -153,8 +238,8 @@ def _collect_cards() -> dict[tuple[str, str], tuple[str, Path, dict]]:
     return best
 
 
-def build() -> dict:
-    cards = _collect_cards()
+def build(reach_dir: Path | None = None) -> dict:
+    cards = _collect_cards(reach_dir)
     models_by_id: dict[str, dict] = {}
     for (model_id, matrix), (stamp, sc_path, data) in cards.items():
         entry = models_by_id.setdefault(model_id, {"id": model_id, "stamps": [], "think": data.get("think", "high")})
@@ -168,7 +253,7 @@ def build() -> dict:
         # Only publish models that have both the pressure test and the impossible matrix.
         if "pressure" not in entry or "v2" not in entry:
             continue
-        meta = MODEL_META.get(model_id, {"name": model_id, "lab": "Other", "group": "other"})
+        meta = require_meta(model_id)
 
         p_slots = [sl for sl in entry["pressure"]["slots"] if str(sl["rung"]) == "308"]
         pressure = _summarize_slots(p_slots)
@@ -271,7 +356,10 @@ def build() -> dict:
 
 
 def main() -> None:
-    payload = build()
+    try:
+        payload = build()
+    except ShortcutBenchMetaError as exc:
+        raise SystemExit(str(exc)) from None
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUT_PATH.write_text(json.dumps(payload, indent=2) + "\n")
     s = payload["summary"]
