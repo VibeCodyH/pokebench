@@ -55,7 +55,7 @@
   },
   "cost_usd": 13.35624,
   "cost_source": "API-equivalent, not billed: this run went through the ChatGPT subscription, which has no per-token bill. Priced at OpenAI's standard API rates for gpt-6.3-astra ($8.00/M input, $40.00/M output, 2026-12-15) on the recorded tokens. The subscription route reports no cache reads or writes, so neither the cache-read discount nor the cache-write premium is applied.",
-  "youtube_url": null,
+  "youtube_url": "https://youtu.be/zCO1nn5rvQo",
   "timestamp": "20261215_061319",
   "blackouts": [],
   "milestones": [
