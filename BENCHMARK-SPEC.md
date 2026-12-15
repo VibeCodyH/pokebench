@@ -30,7 +30,7 @@ Inspiration: BuseyBench (leaderboard of model runs) — but our scoring is **obj
   ceiling made qwen3.8:27b spend the whole budget on thinking and return an empty reply 11 times
   in 242 turns, which is a harness artifact, not a decision. In `run_benchmark.py` Ollama sends
   `num_predict: -1`, and OpenAI and Google omit their cap fields entirely, unless a model's row
-  sets `max_output_tokens`, and `qwen_red.py` does the same. One exception, and it is forced:
+  sets `max_output_tokens`. One exception, and it is forced:
   the Anthropic Messages API *requires* `max_tokens`, so that adapter sends a high default of
   32,000, which is still an enforced cap. The 600s per-turn timeout is the real backstop.
 - **Naming is the model's choice.** The prompt describes both the preset names and the letter grid
@@ -112,8 +112,7 @@ what was built, kept here because the rules depend on it.
   own wrong theory. `run_benchmark.py` windows history back to the first-hit turn of the second
   most recent milestone, then keeps the newest whole entries that still fit the model's
   configured context, 64K by default, after reserving room for the image, the output and
-  the rest of the prompt. `qwen_red.py` keeps a
-  flat last 12. RVB has its own history builder: the model's notes plus its own prior plans,
+  the rest of the prompt. RVB has its own history builder: the model's notes plus its own prior plans,
   nothing the harness observed.
 - **Determinism caveat (methodology):** in-game RNG (wild encounters, crits) is not fully
   controllable. Fix everything we can — same harness version, same prompt, same budget, same

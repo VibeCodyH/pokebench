@@ -51,11 +51,10 @@ the 64K context the harness asks for. Smaller models work; the leaderboard only 
    whichever host serves your models:
 
    ```bash
-   OLLAMA_HOST=http://localhost:11434 .venv/bin/python qwen_red.py --model qwen3.8:27b --run-name "my first run"
+   OLLAMA_HOST=http://localhost:11434 .venv/bin/python run_benchmark.py --model-key qwen3.8:27b --run-name "my first run"
    ```
 
-   Useful flags: `--turns 200` for a short test, `--think low|medium|high` (the benchmark runs `high`),
-   `--no-frames` to skip saving a PNG per turn.
+   Useful flags: `--turns 200` for a short test, `--no-frames` to skip saving a PNG per turn, or `./run.sh qwen3.8:27b` to also start the server and boot a fresh game for you.
 
 5. Watch at <http://localhost:8765/stream>. That page is what the recorder captures; it's a fixed 1280x720
    canvas scaled to the window. The upstream `/dashboard` still works for START / PAUSE / STOP.
@@ -72,7 +71,7 @@ saw, her thinking, her plan, what each button did, the words on screen). Every f
 docker build -f docker/Dockerfile --build-arg GIT_SHA="$(git rev-parse --short HEAD)" -t pokebench-server .
 docker run -d --name pokebench-server --network host \
   -v "$PWD/roms:/app/roms" -v "$PWD/runs:/app/runs" pokebench-server
-docker exec -d pokebench-server sh -c 'python qwen_red.py --run-name "docker run" > /app/runs/harness.log 2>&1'
+docker exec -d pokebench-server sh -c 'python run_benchmark.py --model-key qwen3.8:27b --run-name "docker run" > /app/runs/harness.log 2>&1'
 ```
 
 `--network host` is so the container reaches Ollama on `localhost:11434`. The harness code is baked into the
@@ -102,8 +101,8 @@ Account access and a real screenshot probe must pass before adding a scored mode
 | File | Job |
 |---|---|
 | `serve_live.py` | Wraps [NousResearch/pokemon-agent](https://github.com/NousResearch/pokemon-agent)'s server: real-time ticker, correct enemy species in wild battles, `a_until_dialog_end` that reads the text box from RAM and returns what it skipped, `/frame`, `/action/traced`, `/milestones`, and the `/stream` page |
-| `qwen_red.py` | The turn loop and the system prompt. `PROMPT_VERSION` changes whenever the prompt does; every run records it |
-| `run_benchmark.py` | The same loop, driven from the registry instead of a CLI flag. This is the path every non-Ollama run takes |
+| `qwen_red.py` | Shared TAB prompt template, action schema, and state/map formatters (`PROMPT_VERSION` changes whenever the TAB prompt does; every run records it) |
+| `run_benchmark.py` | The turn loop, driven from `models.yaml` for every local and hosted provider |
 | `providers.py` | One adapter per API. Each turns `(system, user, image, schema)` into a plan, so the loop never learns a provider's quirks |
 | `models.yaml` | The registry: every model's id, context, think level, and price. Unverified rates stay `null` on purpose, because an honest unknown beats a made-up number |
 | `milestones.py` | The 10-rung ladder, detected from RAM. No human judging |
