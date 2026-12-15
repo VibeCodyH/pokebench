@@ -136,10 +136,10 @@ requests on that plan); check them before a long run.
 The smoke does not start an emulator or publish a score. Before the first full run:
 
 1. Deploy the committed adapter and registry to the selected runtime. Verify that it
-   has `chatgpt_auth.py`, `chatgpt_provider.py`, `providers.py`, `run_benchmark.py`,
-   `qwen_red.py`, `milestones.py`, `serve_live.py`, and `models.yaml` from the intended
-   revision. The current `docker/Dockerfile` predates the registry runner and copies
-   only the original server files; rebuilding it unchanged does not deploy this route.
+   has `chatgpt_auth.py`, `chatgpt_provider.py`, `xai_auth.py`, `providers.py`,
+   `run_benchmark.py`, `qwen_red.py`, `milestones.py`, `serve_live.py`, `categories.py`,
+   and `models.yaml` from the intended revision (`docker/Dockerfile` copies these files
+   into `/app/` and installs `requirements-oauth.txt`).
 2. Install `requirements-oauth.txt` where sign-in runs and configure private,
    persistent credential storage. A desktop sign-in does not authorize a different
    runtime automatically. Register that runtime with its own stable host ID and use
