@@ -767,6 +767,20 @@ models:
     output_cost_per_mtok: null
     max_call_s: 120  # same route and stall pattern as Sol 6.1 and Astra
 
+  - key: chatgpt-gpt-6.3-astra
+    provider: chatgpt
+    api_model_id: gpt-6.3-astra
+    display_name: "GPT-6.3 Astra"
+    family: gpt
+    params: null
+    quant: null
+    context: 131072
+    think: high
+    release_date: 2026-12-11  # appeared on api.openai.com/v1/models 2026-12-11 13:53 ET (model-watch)
+    input_cost_per_mtok: null
+    output_cost_per_mtok: null
+    max_call_s: 120  # same route as 6.2 Astra
+
   # Nex AGI N2.5 — FREE on OpenRouter ($0/M, verified vision). Agentic/computer-use pedigree;
   # prime free-seeding candidates. Free models may be rate-limited/queued on OpenRouter.
   - key: or-nex-n2.5-mini
