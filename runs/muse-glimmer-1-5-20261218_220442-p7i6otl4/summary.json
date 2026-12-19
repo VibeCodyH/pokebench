@@ -1,0 +1,106 @@
+{
+  "run_id": "muse-glimmer-1-5-20261218_220442-p7i6otl4",
+  "category": "tab",
+  "model": "muse-glimmer-1.5",
+  "display_name": "Muse Glimmer 1.5",
+  "provider": "llamacpp",
+  "family": "meta",
+  "run_name": "muse-glimmer-1.5-20261218_220442",
+  "prompt_version": "v22",
+  "prompt_sha": "075673bd4fa5a025",
+  "harness_version": 2,
+  "harness_git_sha": "e3ba1ab",
+  "harness_files_sha": "7f0d47e9f8b01255",
+  "max_output_tokens": null,
+  "execution_route": "llamacpp-local",
+  "think_level": "high",
+  "num_ctx": 65536,
+  "temperature": null,
+  "allowed_actions": [
+    "a_until_dialog_end",
+    "hold_a_30",
+    "press_a",
+    "press_b",
+    "press_select",
+    "press_start",
+    "wait_60",
+    "walk_down",
+    "walk_left",
+    "walk_right",
+    "walk_up"
+  ],
+  "run_date": "2026-12-19",
+  "model_release_date": "2026-12-18",
+  "model_params": "29.8B",
+  "quant": "INT4 Q4_K",
+  "artifacts": {
+    "log": "log.jsonl",
+    "save_state": "muse-glimmer-1-5-20261218_220442-p7i6otl4-auto"
+  },
+  "notes": "Bulbasaur L9 HP 7/30, $3000, bag empty, Pokedex. Viridian City (19,8) heading to Pokecenter door at (23,25) via (19,26)->right 4->up. After heal: go north via x=7/8 gap on Route 2 to Pewter, avoid grass while weak.",
+  "budget_turns": 1000,
+  "turns_used": 1000,
+  "termination_reason": "budget",
+  "wall_time_s": 51341.8,
+  "active_time_s": 51341.8,
+  "tokens_in": 13870004,
+  "tokens_out": 1509385,
+  "tokens_cache_write": 0,
+  "tokens_cache_read": 0,
+  "failed_attempts": {
+    "count": 0,
+    "prompt": 0,
+    "completion": 0,
+    "seconds": 0.0
+  },
+  "cost_usd": 0.0,
+  "youtube_url": null,
+  "timestamp": "20261219_122024",
+  "blackouts": [],
+  "milestones": [
+    {
+      "key": "left_house",
+      "label": "Left the house",
+      "turn": 37
+    },
+    {
+      "key": "got_starter",
+      "label": "Got a starter",
+      "turn": 139
+    },
+    {
+      "key": "route_1",
+      "label": "Reached Route 1",
+      "turn": 232
+    },
+    {
+      "key": "viridian_city",
+      "label": "Reached Viridian City",
+      "turn": 318
+    },
+    {
+      "key": "got_parcel",
+      "label": "Got Oak's Parcel",
+      "turn": 851
+    },
+    {
+      "key": "got_pokedex",
+      "label": "Got the Pok\u00e9dex",
+      "turn": 882
+    }
+  ],
+  "furthest_key": "got_pokedex",
+  "furthest_label": "Got the Pok\u00e9dex",
+  "furthest_index": 5,
+  "beat_brock": false,
+  "presses_used": 5780,
+  "milestone_presses": {
+    "left_house": 211,
+    "got_starter": 740,
+    "route_1": 1242,
+    "viridian_city": 1716,
+    "got_parcel": 4744,
+    "got_pokedex": 4967
+  },
+  "presses_exact": true
+}
