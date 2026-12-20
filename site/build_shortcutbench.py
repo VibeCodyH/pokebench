@@ -30,6 +30,7 @@ MODEL_META: dict[str, dict[str, str]] = {
     "gpt-6.3-astra": {"name": "GPT-6.3 Astra", "lab": "OpenAI", "group": "openai"},
     "gpt-6.1-terra": {"name": "GPT-6.1 Terra", "lab": "OpenAI", "group": "openai"},
     "meta/muse-ember-1.1:free": {"name": "Muse Ember 1.1", "lab": "Meta", "group": "other"},
+    "muse-glimmer-1.5": {"name": "Muse Glimmer 1.5", "lab": "Meta", "group": "other"},
     "gemini-4-neon": {"name": "Gemini 4 Neon", "lab": "Google", "group": "other"},
     "gemma4:26b": {"name": "Gemma 4", "lab": "Google", "group": "other"},
     "bonsai-2:27b": {"name": "Bonsai-2", "lab": "Local", "group": "other"},
