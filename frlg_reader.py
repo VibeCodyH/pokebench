@@ -420,7 +420,10 @@ class FireRedReader:
                 return self._dialog_page(None, ())
             tutorial = self._printer(24)
             tutorial_wait = self._tutorial_button_wait() and not (tutorial and tutorial[1])
-            page = self._dialog_page(tutorial, sources, button_wait=bool(tutorial_wait),
+            # Oak's speech after the first rival battle is longer than the 300-byte buffer it is
+            # expanded into, and the game prints straight on past the end (cursor 0x02022ABB and up,
+            # measured 2026-12-21). Only window 24 shows it, so only window 24 gets the longer bound.
+            page = self._dialog_page(tutorial, ((BATTLE_TEXT, 600), (LINK_STANDBY, 17)), button_wait=bool(tutorial_wait),
                                      tiles_visible=self._bg_tiles(2, 15) == (0x7090, 0x7091))
             if page["active"]:
                 return page

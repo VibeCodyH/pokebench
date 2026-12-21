@@ -102,6 +102,74 @@ class FRLGEmulator(PyGBAEmulator):
         self._gba.core.memory.u16[addr] = value
 
 
+# ---- is the game listening to buttons right now? (pokefirered.sym, BPRE rev 0) ----
+_MAIN = 0x030030F0           # gMain: callback2 at +4, inBattle = bit 1 of +0x439
+_PALETTE_FADE = 0x02037AB8   # gPaletteFade: active = bit 7 of byte 7
+_TASKS = 0x03005090          # gTasks[16], stride 0x28: func at +0, isActive at +4
+_AVATAR_TILE_STATE = 0x0203707B   # gPlayerAvatar.tileTransitionState: 1 = between tiles
+_BATTLE_BG0_Y = 0x02022976   # gBattle_BG0_Y: 160 = FIGHT/BAG/POKeMON/RUN, 320 = move list, 0 = battle text
+_LVLUP_BOX = 0x02023FC4 + 0x1E    # gBattleScripting.drawlvlupboxState: 1-9 = the level-up stats box, which only A clears; it rests at 10
+_BG_CONFIGS = 0x030008E8     # sGpuBgConfigs2[0].tilemap at +4
+_CB2_OVERWORLD, _CB2_BATTLE = 0x080565B4, 0x08011100
+_CB2_LOADING = {0x080565A8,   # CB2_OverworldBasic: the field keeps drawing under a battle wipe or map change, input off
+                0x0805671C, 0x0805674C, 0x080567DC, 0x08056808, 0x080566A4,   # map loads, back to the field, white-out
+                0x080568A8, 0x080568C4, 0x080568E0,
+                0x0800FD9C, 0x0800FE24, 0x08010508, 0x0807FB40, 0x0807FBA0, 0x080804AC,
+                0x08108CF0, 0x080777E8}  # battle set-up, end, and return from the bag or party screen
+_TASKS_BUSY = {0x0807DFBC, 0x0807E2CC, 0x0807E31C, 0x0807E718, 0x0807E784, 0x0807E80C, 0x0807E980, 0x0807EC34,  # doors, stairs
+               0x0807F620, 0x08084484, 0x080847C0, 0x08084A24}   # battle wipe, falls, escalators
+_TASK_DEX_ENTRY = 0x08106BE8   # the new Pokédex entry shown after a catch: only A clears it, as Red's macro does
+_TASKS_CHOICE = {0x0809CE54, 0x0809CC98, 0x080CBB28, 0x0806F1F0}   # yes/no, multichoice, list menu, Start menu
+
+
+def input_state(emu, dialog: dict) -> str:
+    """What a button press would do on this frame, given the reader's dialog read:
+      page    a text page that A clears or speeds up
+      choice  a menu or YES/NO is up: the player decides
+      busy    the game is moving on by itself (fade, door, battle wipe, attack animation, cutscene)
+      idle    a text box is up, nothing is printing or waiting, and no known menu is open
+      free    the player can act (walk, or press on a screen this function does not know)
+    Reads RAM only. It never says WHICH choice is up or what to press."""
+    cb2 = emu.read_u32(_MAIN + 4) & ~1
+    if emu.read_u8(_PALETTE_FADE + 7) & 0x80 or cb2 in _CB2_LOADING:
+        return "busy"
+    page = bool(dialog.get("waiting_for_input") or dialog.get("printing"))
+    funcs = {emu.read_u32(_TASKS + 0x28 * i) & ~1 for i in range(16) if emu.read_u8(_TASKS + 0x28 * i + 4)}
+    if cb2 == _CB2_BATTLE:
+        if _TASK_DEX_ENTRY in funcs:   # first: its page draws over the spot _battle_yes_no looks at
+            return "page"
+        if emu.read_u16(_BATTLE_BG0_Y) or _battle_yes_no(emu):
+            return "choice"
+        if page or 0 < emu.read_u8(_LVLUP_BOX) < 10:
+            return "page"
+        return "busy"      # battle text and animations run on their own until the next menu
+    if cb2 != _CB2_OVERWORLD:
+        return "page" if page else "idle" if dialog.get("active") else "free"
+    if funcs & _TASKS_BUSY:
+        return "busy"
+    if funcs & _TASKS_CHOICE:
+        return "choice"
+    if page:
+        return "page"
+    if dialog.get("active"):
+        return "idle"
+    if emu.read_u8(_AVATAR_TILE_STATE) == 1:
+        return "busy"
+    if emu.read_u8(0x03000F9C) and emu.read_u8(0x03000EA8) == 0:   # controls locked by a running script: a cutscene
+        return "busy"
+    return "free"
+
+
+def in_battle(emu) -> bool:
+    return bool(emu.read_u8(_MAIN + 0x439) & 2)
+
+
+def _battle_yes_no(emu) -> bool:
+    """HandleBattleWindow(23, 8, 29, 13) draws the battle YES/NO frame on BG0 and clears it to 0 after."""
+    tilemap = emu.read_u32(_BG_CONFIGS + 4)
+    return _EWRAM[0] <= tilemap < _EWRAM[1] - 0x800 and emu.read_u16(tilemap + (8 * 32 + 23) * 2) != 0
+
+
 def hold_fast_text(emu) -> bool:
     """Keep the in-game TEXT SPEED option on Fast. A new game writes Mid into SaveBlock2 during Oak's
     intro, so this runs on every idle tick rather than once; it also holds Fast if a model changes it in

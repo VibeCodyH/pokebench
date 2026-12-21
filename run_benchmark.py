@@ -925,7 +925,7 @@ def run(model, provider, server, budget=1000, run_name="run", no_frames=False,
             try:
                 acted = True
                 action_outstanding = True
-                response = requests.post(f"{server}/action/traced", json={"actions": actions}, timeout=120)
+                response = requests.post(f"{server}/action/traced", json={"actions": actions}, timeout=300)
                 response.raise_for_status()
                 result_body = response.json()
                 action_outstanding = False

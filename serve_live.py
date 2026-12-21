@@ -363,54 +363,80 @@ _RAW_BUTTONS = {"up": "walk_up", "down": "walk_down", "left": "walk_left", "righ
                 "l": "press_l", "r": "press_r"}  # L/R exist on the GBA only; the Red emulator rejects them
 
 
-async def _a_until_dialog_end_gba() -> dict:
-    """FireRed's a_until_dialog_end, on frlg_reader's dialog read (text box frame, printer, A-wait in the
-    script context). Presses A only while a box is waiting for A (or still printing, which A speeds up),
-    and stops when the box closes or when a box stays up for ~0.5 s that is neither printing nor waiting
-    for A: that is a YES/NO or other choice, or a cutscene, and the model decides what comes next.
-    Same 100-press cap and transcript shape as Red's."""
-    said, presses, reason = [], 0, "no_dialog"
+_GBA_SETTLE_CAP = 180          # frames (3 s) for a door fade, battle wipe or cutscene step to hand control back
+_GBA_BATTLE_CAP = 1200         # frames (20 s) for a round of battle text and animations to reach the next menu
+_GBA_IDLE_CAP = 360            # frames (6 s) a field text box may sit still during a cutscene (the nurse's bow)
 
-    def page():
+
+async def _gba_input_state() -> tuple:
+    """(frlg.input_state, text on the current page)."""
+    import frlg
+
+    def read():
         d = S._reader.read_dialog() or {}
-        return bool(d.get("active")), bool(d.get("printing")), bool(d.get("waiting_for_input")), (d.get("text") or "").strip()
+        return frlg.input_state(S._emulator, d), (d.get("text") or "").strip()
+    return await S._run_sync(read)
 
-    for _ in range(_A_UNTIL_CAP):
-        active, printing, waiting, text = await S._run_sync(page)
-        if not active and presses:
-            # Cutscenes close the box between speakers (Oak's line, then Green's): give the next box the same
-            # ~3 s Red's macro waits before calling the dialogue over (2026-11-19: stopped between Oak and Green).
-            for _ in range(_REOPEN_GRACE_TICKS):
-                await S._run_sync(S._emulator.tick, 30)
-                active, printing, waiting, text = await S._run_sync(page)
-                if active:
-                    break
-        if not active:
-            reason = "closed" if presses else "no_dialog"
-            break
-        if not (printing or waiting):
-            await S._run_sync(S._emulator.tick, 30)  # a page turn or a box about to wait: look again before calling it a choice
-            active, printing, waiting, text = await S._run_sync(page)
-            if not active:
-                reason = "closed"
-                break
-            if not (printing or waiting):
-                reason = "choice_or_cutscene"
-                break
+
+async def _settle_gba() -> str:
+    """After an action, wait until the game listens to buttons again, as _settle_after does for Red. Without it
+    the next press landed in a door fade, a battle wipe or an attack animation and was lost (2026-12-21, Opus 5.6
+    live run). Waits only: it never presses anything."""
+    import frlg
+    clear = waited = 0
+    while True:
+        state, _ = await _gba_input_state()
+        clear = 0 if state == "busy" else clear + 1
+        if clear >= 2:   # two reads 6 frames apart: one read can fall between two scripted steps
+            return "cleared"
+        cap = _GBA_BATTLE_CAP if await S._run_sync(frlg.in_battle, S._emulator) else _GBA_SETTLE_CAP
+        if waited >= cap:
+            return "capped"
+        await S._run_sync(S._emulator.tick, 6)
+        waited += 6
+
+
+async def _a_until_dialog_end_gba() -> dict:
+    """FireRed's a_until_dialog_end, on frlg.input_state. Presses A only on a text page that A clears or speeds up,
+    waits while the game moves by itself, and stops at a menu or YES/NO (the model decides) or when the text is over.
+    Until 2026-12-21 it stopped once a box had been still for 0.5 s, which in battle is any attack animation: 34 of
+    48 battle calls in Opus 5.6's live run pressed nothing. Same 100-press cap and transcript shape as Red's."""
+    import frlg
+    said, presses, reason, still, gone, seen = [], 0, "capped", 0, 0, False
+    while presses < _A_UNTIL_CAP:
+        state, text = await _gba_input_state()
         if text and (not said or said[-1] != text):
             said.append(text)
-        await S._run_sync(S._emulator.press, "a", 8)
-        await S._run_sync(S._emulator.tick, 12)
-        presses += 1
-    else:
-        reason = "capped"
-    await S._run_sync(S._emulator.tick, 6)
-    _, _, _, last = await S._run_sync(page)
-    if last and (not said or said[-1] != last):
-        said.append(last)
+            still = 0
+        if state == "choice":
+            reason = "choice"
+            break
+        if state == "page":
+            await S._run_sync(S._emulator.press, "a", 8)
+            await S._run_sync(S._emulator.tick, 12)
+            presses, still, gone, seen = presses + 1, 0, 0, True
+            continue
+        if state == "free":
+            # Cutscenes close the box between speakers (Oak's line, then Green's): give the next box the same
+            # ~3 s Red's macro waits before calling the dialogue over (2026-11-19: stopped between Oak and Green).
+            if not seen:
+                reason = "no_dialog"
+                break
+            if gone >= _REOPEN_GRACE_TICKS * 30:
+                reason = "closed"
+                break
+            gone += 6
+        else:   # busy, or a box that sits still
+            seen, gone = True, 0
+            if still >= (_GBA_BATTLE_CAP if await S._run_sync(frlg.in_battle, S._emulator) else _GBA_IDLE_CAP):
+                reason = "choice_or_cutscene"   # an unknown prompt: never press A on it, hand it to the model
+                break
+            still += 6
+        await S._run_sync(S._emulator.tick, 6)
+    settle = await _settle_gba()
     # Red's keys (stop_reason, text list, trace), so run_benchmark's TAB path quotes FireRed dialogue unchanged.
     return {"presses": presses, "stop_reason": reason, "text": _squash([t.replace("\n", " ") for t in said]),
-            "trace": [], "settle": "cleared"}
+            "trace": [], "settle": settle}
 
 
 async def _execute_unlocked(action_str: str):
@@ -424,8 +450,10 @@ async def _execute_unlocked(action_str: str):
         _last_settle["busy_reason"] = res["settle"]  # the helper already settled its final traced snapshot
         return res
     res = await _orig_execute(_RAW_BUTTONS.get(a, action_str))
-    if not _GBA:  # the settle reads Red's busy flags and tilemap
-        await _settle_after(a)
+    if _GBA:
+        _last_settle["busy_reason"] = await _settle_gba()
+    else:
+        await _settle_after(a)  # reads Red's busy flags and tilemap
     return res
 
 
