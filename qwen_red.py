@@ -70,7 +70,9 @@ SCHEMA = {
 # v19 = map shows raw walkability, no reachability flood-fill
 # v18 = truthful warp/UI/party/feedback
 PROMPT_VERSION = "v22"
-HARNESS_VERSION = 2
+# 3 = FireRed's buttons wait until the game listens again (2026-12-21). It lowers FireRed turn counts, so v2 and v3
+# FireRed runs do not share a record. Red's buttons did not change.
+HARNESS_VERSION = 3
 NUM_CTX = 65536
 TEMPERATURE = 0.6
 NUM_PREDICT = None          # None = uncapped, matching providers.py. An 8192 ceiling made qwen3.8:27b

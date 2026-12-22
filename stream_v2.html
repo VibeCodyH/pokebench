@@ -334,7 +334,7 @@ function renderLadder(){
 function renderVsRecord(){
   const el=$('vsrec'), line=$('recline');
   if(!record||!record.splits||!Object.keys(record.splits).length){ el.className='vsrec none'; el.textContent='NO RECORD'; line.innerHTML='No record yet: the first finished FireRed run sets it.'; return; }
-  line.innerHTML=`vs record: <b>${esc(record.model)}</b>${record.calibration?' (test run)':''} · ${esc(record.furthest||'')}`;
+  line.innerHTML=`vs record: <b>${esc(record.model)}</b>${record.calibration?' (test run)':record.older_harness?' (old buttons)':''} · ${esc(record.furthest||'')}`;
   let delta=null;
   for(const r of ladder){ const t=hit[r.key], rt=record.splits[r.key];
     if(t!=null&&rt!=null) delta=t-rt;

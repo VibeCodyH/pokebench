@@ -115,11 +115,22 @@ _CB2_LOADING = {0x080565A8,   # CB2_OverworldBasic: the field keeps drawing unde
                 0x0805671C, 0x0805674C, 0x080567DC, 0x08056808, 0x080566A4,   # map loads, back to the field, white-out
                 0x080568A8, 0x080568C4, 0x080568E0,
                 0x0800FD9C, 0x0800FE24, 0x08010508, 0x0807FB40, 0x0807FBA0, 0x080804AC,
-                0x08108CF0, 0x080777E8}  # battle set-up, end, and return from the bag or party screen
+                0x08108CF0, 0x080777E8,  # battle set-up, end, and return from the bag or party screen
+                0x080CDD18, 0x080CE0E8,  # evolution scene set-up
+                0x0809AE14, 0x08107EB8, 0x08107F10, 0x08124D90,   # opening the shop list, the bag
+                0x0811EBD0, 0x08126EB0, 0x08124C8C, 0x08122DBC, 0x08125E84,   # the party screen
+                0x08122D78, 0x08125E4C, 0x08135C34, 0x080895B8, 0x0810275C, 0x08102858,   # summary, Trainer Card, Pokedex
+                0x08088454, 0x08088388, 0x0811C6FC, 0x08131894, 0x08124DA0, 0x0813CE30, 0x08124DB0,   # options, item and TM animation, TM Case, Berry Pouch
+                0x0809D9E0, 0x08130C64, 0x080C0100, 0x0808C7B4, 0x08128184,   # naming, Town Map, PC exit, back to battle
+                0x080C9BD0, 0x080C9BFC}  # the title card on entering a cave (Mt. Moon), longer on the first visit
 _TASKS_BUSY = {0x0807DFBC, 0x0807E2CC, 0x0807E31C, 0x0807E718, 0x0807E784, 0x0807E80C, 0x0807E980, 0x0807EC34,  # doors, stairs
-               0x0807F620, 0x08084484, 0x080847C0, 0x08084A24}   # battle wipe, falls, escalators
+               0x0807F620, 0x08084484, 0x080847C0, 0x08084A24,   # battle wipe, falls, escalators
+               0x080F83D0}   # Viridian Forest's title card
 _TASK_DEX_ENTRY = 0x08106BE8   # the new Pokédex entry shown after a catch: only A clears it, as Red's macro does
-_TASKS_CHOICE = {0x0809CE54, 0x0809CC98, 0x080CBB28, 0x0806F1F0}   # yes/no, multichoice, list menu, Start menu
+_TASKS_CHOICE = {0x0809CE54, 0x0809CC98, 0x080CBB28, 0x0806F1F0,   # yes/no, multichoice, list menu, Start menu
+                 0x0809AC10, 0x0808C39C}   # the shop's BUY/SELL menu, the PC's menu
+_TASK_MESSAGE = 0x080BF534     # a shop, bag or party screen is printing a line and moves on by itself
+_CB2_EVOLUTION = 0x080CE710    # the evolution scene, once its graphics are up
 
 
 def input_state(emu, dialog: dict) -> str:
@@ -127,6 +138,7 @@ def input_state(emu, dialog: dict) -> str:
       page    a text page that A clears or speeds up
       choice  a menu or YES/NO is up: the player decides
       busy    the game is moving on by itself (fade, door, battle wipe, attack animation, cutscene)
+      evolving  the evolution animation: it runs by itself, but B still cancels it
       idle    a text box is up, nothing is printing or waiting, and no known menu is open
       free    the player can act (walk, or press on a screen this function does not know)
     Reads RAM only. It never says WHICH choice is up or what to press."""
@@ -143,6 +155,10 @@ def input_state(emu, dialog: dict) -> str:
         if page or 0 < emu.read_u8(_LVLUP_BOX) < 10:
             return "page"
         return "busy"      # battle text and animations run on their own until the next menu
+    if _TASK_MESSAGE in funcs:
+        return "busy"
+    if cb2 == _CB2_EVOLUTION:
+        return "choice" if _battle_yes_no(emu) else "page" if page else "evolving"
     if cb2 != _CB2_OVERWORLD:
         return "page" if page else "idle" if dialog.get("active") else "free"
     if funcs & _TASKS_BUSY:
@@ -162,6 +178,10 @@ def input_state(emu, dialog: dict) -> str:
 
 def in_battle(emu) -> bool:
     return bool(emu.read_u8(_MAIN + 0x439) & 2)
+
+
+def in_evolution(emu) -> bool:
+    return emu.read_u32(_MAIN + 4) & ~1 == _CB2_EVOLUTION
 
 
 def _battle_yes_no(emu) -> bool:

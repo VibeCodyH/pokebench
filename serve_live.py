@@ -363,7 +363,7 @@ _RAW_BUTTONS = {"up": "walk_up", "down": "walk_down", "left": "walk_left", "righ
                 "l": "press_l", "r": "press_r"}  # L/R exist on the GBA only; the Red emulator rejects them
 
 
-_GBA_SETTLE_CAP = 180          # frames (3 s) for a door fade, battle wipe or cutscene step to hand control back
+_GBA_SETTLE_CAP = 360          # frames (6 s) for a door fade, cave title card, battle wipe or cutscene step to hand control back
 _GBA_BATTLE_CAP = 1200         # frames (20 s) for a round of battle text and animations to reach the next menu
 _GBA_IDLE_CAP = 360            # frames (6 s) a field text box may sit still during a cutscene (the nurse's bow)
 
@@ -403,13 +403,14 @@ async def _a_until_dialog_end_gba() -> dict:
     48 battle calls in Opus 5.6's live run pressed nothing. Same 100-press cap and transcript shape as Red's."""
     import frlg
     said, presses, reason, still, gone, seen = [], 0, "capped", 0, 0, False
+    watching = await S._run_sync(frlg.in_evolution, S._emulator)
     while presses < _A_UNTIL_CAP:
         state, text = await _gba_input_state()
         if text and (not said or said[-1] != text):
             said.append(text)
             still = 0
-        if state == "choice":
-            reason = "choice"
+        if state == "choice" or (state == "evolving" and not watching):
+            reason = "choice"   # an evolution that began under this macro is a choice too: B cancels it
             break
         if state == "page":
             await S._run_sync(S._emulator.press, "a", 8)
@@ -428,7 +429,7 @@ async def _a_until_dialog_end_gba() -> dict:
             gone += 6
         else:   # busy, or a box that sits still
             seen, gone = True, 0
-            if still >= (_GBA_BATTLE_CAP if await S._run_sync(frlg.in_battle, S._emulator) else _GBA_IDLE_CAP):
+            if still >= (_GBA_BATTLE_CAP if state == "evolving" or await S._run_sync(frlg.in_battle, S._emulator) else _GBA_IDLE_CAP):
                 reason = "choice_or_cutscene"   # an unknown prompt: never press A on it, hand it to the model
                 break
             still += 6
@@ -715,8 +716,10 @@ _FINISHED = {"budget", "beat_brock", "beat_misty"}   # a stopped/crashed run is 
 
 def _record_for(category: str) -> dict:
     """The best finished run in this category, for the v2 page's speedrun splits: furthest milestone, then the
-    fewest turns to reach it. Reads the summaries the runner writes at the end of every run, so a run becomes
+    fewest turns to reach it. A run on this harness version always wins over an older one, whose buttons differed
+    (`older_harness` tells the page to say so). Reads the summaries the runner writes at the end of every run, so a run becomes
     the record the moment it finishes. Calibration runs count while v2 has no scored runs, and say so."""
+    from qwen_red import HARNESS_VERSION
     best, best_key = None, None
     try:
         names = os.listdir(_RUNS_DIR)
@@ -735,13 +738,13 @@ def _record_for(category: str) -> dict:
         idx = s.get("furthest_index", -1)
         if idx is None or idx < 0 or not ms:
             continue
-        key = (-idx, ms.get(s.get("furthest_key"), 10**9))
+        key = (s.get("harness_version") != HARNESS_VERSION, -idx, ms.get(s.get("furthest_key"), 10**9))
         if best_key is None or key < best_key:
             best_key, best = key, s
     if best is None:
         return {}
     return {"run_id": best.get("run_id"), "model": best.get("display_name") or best.get("model"),
-            "calibration": bool(best.get("calibration")), "furthest": best.get("furthest_label"),
+            "calibration": bool(best.get("calibration")), "older_harness": best_key[0], "furthest": best.get("furthest_label"),
             "turns_used": best.get("turns_used"),
             "splits": {m["key"]: m["turn"] for m in best.get("milestones") or [] if m.get("turn") is not None}}
 

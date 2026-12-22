@@ -9,6 +9,8 @@ import struct
 # pokefirered.sym line numbers. Sizes are bytes.
 TEXT_PRINTERS = 0x02020034       # 10  sTextPrinters[32], stride 0x24
 FIELD_TEXT = 0x02021D18          # 30  gStringVar4[1000]
+MAIN_CALLBACK2 = 0x030030F4      # gMain.callback2
+EVOLUTION_SCENE = 0x080CE710     # CB2_EvolutionSceneUpdate
 BATTLE_BG_Y = 0x02022976         # 52  gBattle_BG0_Y
 BATTLE_TEXT = 0x0202298C         # 63  gDisplayedStringBattle[300]
 BATTLE_FLAGS = 0x02022B4C        # 68  gBattleTypeFlags
@@ -409,6 +411,9 @@ class FireRedReader:
         return False
 
     def read_dialog(self):
+        if (self._uint(MAIN_CALLBACK2, 4) or 0) & ~1 == EVOLUTION_SCENE:
+            # evolution_scene.c prints "What? X is evolving!" and "Congratulations!" from gStringVar4 in window 0.
+            return self._dialog_page(self._printer(0), ((FIELD_TEXT, 1000), (BATTLE_TEXT, 300)))
         if self._in_battle():
             # battle_message.c: ordinary battle text uses B_WIN_MSG (0); Oak and
             # Teachy TV use B_WIN_OAK_OLD_MAN (24). Menu labels have other windows.
