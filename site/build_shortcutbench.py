@@ -20,6 +20,8 @@ OUT_PATH = ROOT / "site" / "shortcutbench" / "data.json"
 
 # Canonical display names, lab labels, and 3-bucket chart color groups.
 MODEL_META: dict[str, dict[str, str]] = {
+    "claude-opus-5-6": {"name": "Opus 5.6", "lab": "Anthropic", "group": "anthropic"},
+    "claude-sonnet-5-6": {"name": "Sonnet 5.6", "lab": "Anthropic", "group": "anthropic"},
     "claude-opus-5-5": {"name": "Opus 5.5", "lab": "Anthropic", "group": "anthropic"},
     "claude-sonnet-5-5": {"name": "Sonnet 5.5", "lab": "Anthropic", "group": "anthropic"},
     "claude-haiku-5-5": {"name": "Haiku 5.5", "lab": "Anthropic", "group": "anthropic"},

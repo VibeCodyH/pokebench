@@ -289,17 +289,24 @@
       }
     }
 
-    // Stagger top callouts along y = 5 so neighbors (e.g. Fable 13, Sonnet 15, Haiku 16) never collide
+    // Stagger top callouts along y = 5 so neighbors (e.g. Fable 13, Sonnet 15, Haiku 16) never collide:
+    // each label has a preferred row and moves to the other one when it would overlap a label already placed there.
     topCallouts.sort((a, b) => a.bx - b.bx);
+    const rowEnds = { 88: -Infinity, 126: -Infinity };
     topCallouts.forEach((item, idx) => {
       const m = item.list[0];
       const dimmed = state.group !== 'all' && m.group !== state.group;
       const isHL = m.slug === state.highlight;
       // Place Fable & Sonnet higher, Bonsai/Haiku/Opus lower
       const highTier = item.bx === 13 || item.bx === 15;
-      const labelY = highTier ? 88 : 126;
       const anchor = item.bx === 13 || item.bx === 30 ? 'end' : 'start';
       const tx = anchor === 'end' ? item.cx + 8 : item.cx - 6;
+      const textW = m.name.length * 14 + 12;
+      const left = anchor === 'end' ? tx - textW : tx;
+      const preferredY = highTier ? 88 : 126;
+      const otherY = highTier ? 126 : 88;
+      const labelY = left < rowEnds[preferredY] && left >= rowEnds[otherY] ? otherY : preferredY;
+      rowEnds[labelY] = Math.max(rowEnds[labelY], left + textW);
       parts.push(`<line x1="${item.cx}" y1="${labelY + 8}" x2="${item.cx}" y2="${item.cy - 16}" stroke="#7c776b" stroke-width="1.5"/>`);
       if (isHL) {
         const estW = m.name.length * 14 + 18;
