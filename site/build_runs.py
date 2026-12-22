@@ -14,11 +14,17 @@ HARNESS_FLOOR = 19
 # (#125, #126) is rvb3 in a cache-friendly order plus two wording changes; every seat runs it and
 # rvb3 results no longer rank. rvb1 and rvb2 only ever ran as calibration.
 RVB_FLOOR = 4
+# FireRed (Pallet Town to Misty's Cascade Badge). frlg-tab2 is the scored prompt.
+FRLG_FLOOR = 2
 # Each category has its own prompt namespace and floor, and ranks only against itself.
-CATEGORIES = {"tab": (r"v(\d+)", HARNESS_FLOOR), "rvb": (r"rvb(\d+)", RVB_FLOOR)}
+CATEGORIES = {"tab": (r"v(\d+)", HARNESS_FLOOR), "rvb": (r"rvb(\d+)", RVB_FLOOR),
+              "frlg-tab": (r"frlg-tab(\d+)", FRLG_FLOOR)}
+# FireRed harness 3 fixed the dialog button, which changes how many turns a battle takes. The
+# prompt version did not move, so pin the harness the ranked runs share.
+HARNESS_VERSION = {"frlg-tab": 2}
 # Only runs that reached the end of the game or the end of the budget are results. Smoke tests,
 # Ctrl-C'd runs and provider outages write partial summaries and stay off the board.
-FINISHED = {"budget", "beat_brock"}
+FINISHED = {"budget", "beat_brock", "beat_misty"}
 
 
 def finished(run):
@@ -45,7 +51,7 @@ def prompt_number(run):
 def main(root=None):
     root = Path(root) if root else Path(__file__).resolve().parent.parent
     runs = []
-    legacy = unfinished = calibration = mismatched = 0
+    legacy = unfinished = calibration = mismatched = other_harness = 0
     for path in sorted(root.glob("runs/*/summary.json")):
         try:
             run = json.loads(path.read_text(encoding="utf-8"))
@@ -71,13 +77,16 @@ def main(root=None):
         if version is None:
             # A prompt from the other category's namespace (a v21 run labelled rvb, or an
             # rvb3 run with no category) would rank on the wrong board.
-            if re.fullmatch(r"v\d+|rvb\d+", str(run.get("prompt_version") or "")):
+            if re.fullmatch(r"v\d+|rvb\d+|frlg-tab\d+", str(run.get("prompt_version") or "")):
                 mismatched += 1
             else:
                 legacy += 1
             continue
         if version < CATEGORIES[category(run)][1]:
             legacy += 1
+            continue
+        if run.get("harness_version") != HARNESS_VERSION.get(category(run), run.get("harness_version")):
+            other_harness += 1
             continue
         if not finished(run):
             unfinished += 1
@@ -103,7 +112,7 @@ def main(root=None):
     per_category = ", ".join(f"{sum(run['category'] == c for run in runs)} {c.upper()}" for c in CATEGORIES)
     print(f"Aggregated {len(runs)} runs into site/runs.json ({per_category}; "
           f"{legacy} legacy runs below each category's prompt floor, {mismatched} with a category "
-          f"and prompt version that do not match, {unfinished} unfinished runs, "
+          f"and prompt version that do not match, {other_harness} on another harness version, {unfinished} unfinished runs, "
           f"{calibration} calibration runs excluded)")
 
 

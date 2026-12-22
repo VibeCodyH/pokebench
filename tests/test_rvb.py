@@ -457,6 +457,31 @@ class TabUnchangedTests(RunFixture):
             self.assertIn("1 legacy runs", out.getvalue())
             self.assertIn("4 with a category and prompt version that do not match", out.getvalue())
 
+    def test_board_ranks_firered_runs_on_their_own_board(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = {"category": "frlg-tab", "prompt_version": "frlg-tab2", "harness_version": 2, "budget_turns": 1000,
+                    "furthest_index": 11, "furthest_key": "beat_misty", "termination_reason": "beat_misty"}
+            misty = lambda turn: {"turns_used": turn, "milestones": [{"key": "beat_misty", "turn": turn}]}  # noqa: E731
+            for name, extra in (
+                    ("neon", misty(718)), ("opus", misty(698)),
+                    ("qwen", {"turns_used": 1000, "furthest_index": 3, "furthest_key": "viridian_city",
+                              "termination_reason": "budget", "milestones": [{"key": "viridian_city", "turn": 739}]}),
+                    ("fixed-buttons", {**misty(500), "harness_version": 3}),  # other buttons: not the same game
+                    ("old-prompt", {**misty(600), "prompt_version": "frlg-tab1"}),
+                    ("stopped", {**misty(650), "termination_reason": "stopped"}),
+                    ("no-category", {**misty(640), "category": None}),
+                    ("red-prompt", {**misty(630), "prompt_version": "v22"})):
+                d = Path(root, "runs", name)
+                d.mkdir(parents=True)
+                (d / "summary.json").write_text(json.dumps({**base, **extra, "run_id": name}))
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                build_runs.main(root)
+            board = json.loads(Path(root, "site", "runs.json").read_text())
+            self.assertEqual([r["run_id"] for r in board], ["opus", "neon", "qwen"])
+            self.assertIn("0 TAB, 0 RVB, 3 FRLG-TAB", out.getvalue())
+            self.assertIn("2 with a category and prompt version that do not match", out.getvalue())
+            self.assertIn("1 on another harness version", out.getvalue())
+
     def test_summary_provenance_per_category(self):
         tracker = Mock(summary=Mock(return_value={"furthest_label": "Left the house", "furthest_index": 0}))
         provider = Mock(cost=Mock(return_value=0.0), max_tokens=None, route=None)
