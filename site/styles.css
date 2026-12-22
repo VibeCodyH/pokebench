@@ -982,7 +982,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 .pips {
   display: grid;
-  grid-template-columns: repeat(10, 1fr);
+  grid-template-columns: repeat(var(--rungs, 10), 1fr);
   gap: 3px;
   height: 7px;
 }
@@ -1515,7 +1515,6 @@ button.cmp-row:focus-visible, button.ck-row:focus-visible { outline: 2px solid v
   .ck-grid { overflow-x: auto; }
   .ck-name { position: sticky; left: 0; z-index: 2; background: inherit; }
   .ck-row { background: var(--paper); }
-  #categories .seg-btn[data-category="compare"] { grid-column: 1 / -1; }
   .cmp-block { padding: 16px 14px; }
   .ck-row { grid-template-columns: 116px 560px; min-width: 676px; }
   .ck-sel { grid-template-columns: 1fr; }

@@ -1,0 +1,142 @@
+{
+  "run_id": "claude-opus-5-6-frlg-tab-20261221_223530-wrslifri",
+  "category": "frlg-tab",
+  "model": "claude-opus-5-6",
+  "display_name": "Claude Opus 5.6",
+  "provider": "anthropic",
+  "family": "claude",
+  "run_name": "claude-opus-5-6-frlg-tab-20261221_223530",
+  "prompt_version": "frlg-tab2",
+  "prompt_sha": "e3a8098684e31715",
+  "harness_version": 2,
+  "harness_git_sha": "64f5237",
+  "harness_files_sha": "a5466f0c2334d6eb",
+  "max_output_tokens": 32000,
+  "execution_route": "anthropic-api",
+  "think_level": "high",
+  "num_ctx": 200000,
+  "temperature": null,
+  "allowed_actions": [
+    "a_until_dialog_end",
+    "hold_a_30",
+    "press_a",
+    "press_b",
+    "press_select",
+    "press_start",
+    "wait_60",
+    "walk_down",
+    "walk_left",
+    "walk_right",
+    "walk_up"
+  ],
+  "run_date": "2026-12-22",
+  "model_release_date": "2026-12-21",
+  "model_params": null,
+  "quant": null,
+  "artifacts": {
+    "log": "log.jsonl",
+    "save_state": "claude-opus-5-6-frlg-tab-20261221_223530-wrslifri-auto"
+  },
+  "notes": "In CERULEAN GYM at (9,6) facing Misty (8,6). MISTY is DEFEATED (turn 697); IVYSAUR L20, 16/57 HP. Just advance all dialog with a_until_dialog_end + wait_60 until the CASCADE BADGE is given. If the badge is not in STATE after the battle ends, talk to Misty again: face left, press_a. NEVER replace VINE WHIP.",
+  "budget_turns": 1000,
+  "turns_used": 698,
+  "termination_reason": "beat_misty",
+  "wall_time_s": 6301.4,
+  "active_time_s": 6301.4,
+  "tokens_in": 14205639,
+  "tokens_out": 309814,
+  "tokens_cache_write": 1730,
+  "tokens_cache_read": 1205810,
+  "failed_attempts": {
+    "count": 0,
+    "prompt": 0,
+    "completion": 0,
+    "seconds": 0.0
+  },
+  "cost_usd": 58.438488,
+  "youtube_url": "https://youtu.be/B4ExPoVSwoI",
+  "timestamp": "20261222_002032",
+  "blackouts": [],
+  "milestones": [
+    {
+      "key": "left_house",
+      "label": "Left the house",
+      "turn": 14
+    },
+    {
+      "key": "got_starter",
+      "label": "Got a starter",
+      "turn": 20
+    },
+    {
+      "key": "route_1",
+      "label": "Reached Route 1",
+      "turn": 41
+    },
+    {
+      "key": "viridian_city",
+      "label": "Reached Viridian City",
+      "turn": 64
+    },
+    {
+      "key": "got_parcel",
+      "label": "Got Oak's Parcel",
+      "turn": 75
+    },
+    {
+      "key": "got_pokedex",
+      "label": "Got the Pok\u00e9dex",
+      "turn": 103
+    },
+    {
+      "key": "viridian_forest",
+      "label": "Entered Viridian Forest",
+      "turn": 156
+    },
+    {
+      "key": "pewter_city",
+      "label": "Reached Pewter City",
+      "turn": 236
+    },
+    {
+      "key": "beat_brock",
+      "label": "Beat Brock (Boulder Badge)",
+      "turn": 298
+    },
+    {
+      "key": "mt_moon",
+      "label": "Entered Mt. Moon",
+      "turn": 485
+    },
+    {
+      "key": "cerulean_city",
+      "label": "Reached Cerulean City",
+      "turn": 671
+    },
+    {
+      "key": "beat_misty",
+      "label": "Beat Misty (Cascade Badge)",
+      "turn": 698
+    }
+  ],
+  "furthest_key": "beat_misty",
+  "furthest_label": "Beat Misty (Cascade Badge)",
+  "furthest_index": 11,
+  "beat_brock": true,
+  "presses_used": 3423,
+  "milestone_presses": {
+    "left_house": 82,
+    "got_starter": 145,
+    "route_1": 285,
+    "viridian_city": 382,
+    "got_parcel": 453,
+    "got_pokedex": 682,
+    "viridian_forest": 984,
+    "pewter_city": 1322,
+    "beat_brock": 1623,
+    "mt_moon": 2400,
+    "cerulean_city": 3259,
+    "beat_misty": 3423
+  },
+  "presses_exact": true
+}

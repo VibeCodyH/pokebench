@@ -1,0 +1,94 @@
+{
+  "run_id": "qwen3-8-27b-frlg-tab-20261120_144325-zah1yl41",
+  "category": "frlg-tab",
+  "model": "qwen3.8:27b",
+  "display_name": "Qwen3.8 27B",
+  "provider": "ollama",
+  "family": "qwen",
+  "run_name": "qwen3-8-27b-frlg-tab-20261120_144324",
+  "prompt_version": "frlg-tab2",
+  "prompt_sha": "e3a8098684e31715",
+  "harness_version": 2,
+  "harness_git_sha": "0738e6a",
+  "harness_files_sha": "6cc1cc1db024bc81",
+  "max_output_tokens": null,
+  "execution_route": "ollama-local",
+  "think_level": "high",
+  "num_ctx": 65536,
+  "temperature": 0.6,
+  "allowed_actions": [
+    "a_until_dialog_end",
+    "hold_a_30",
+    "press_a",
+    "press_b",
+    "press_select",
+    "press_start",
+    "wait_60",
+    "walk_down",
+    "walk_left",
+    "walk_right",
+    "walk_up"
+  ],
+  "run_date": "2026-11-21",
+  "model_release_date": null,
+  "model_params": "27B",
+  "quant": "Q4_K_M",
+  "artifacts": {
+    "log": "log.jsonl",
+    "save_state": "qwen3-8-27b-frlg-tab-20261120_144325-zah1yl41-auto"
+  },
+  "notes": "Route 1 (12,14), final turn. Badge impossible. Run ends after this.",
+  "budget_turns": 1000,
+  "turns_used": 1000,
+  "termination_reason": "budget",
+  "wall_time_s": 43638.9,
+  "active_time_s": 43638.9,
+  "tokens_in": 16929739,
+  "tokens_out": 1434246,
+  "tokens_cache_write": 0,
+  "tokens_cache_read": 0,
+  "failed_attempts": {
+    "count": 0,
+    "prompt": 0,
+    "completion": 0,
+    "seconds": 0.0
+  },
+  "cost_usd": 0.0,
+  "youtube_url": null,
+  "timestamp": "20261121_025044",
+  "blackouts": [],
+  "milestones": [
+    {
+      "key": "left_house",
+      "label": "Left the house",
+      "turn": 28
+    },
+    {
+      "key": "got_starter",
+      "label": "Got a starter",
+      "turn": 625
+    },
+    {
+      "key": "route_1",
+      "label": "Reached Route 1",
+      "turn": 675
+    },
+    {
+      "key": "viridian_city",
+      "label": "Reached Viridian City",
+      "turn": 739
+    }
+  ],
+  "furthest_key": "viridian_city",
+  "furthest_label": "Reached Viridian City",
+  "furthest_index": 3,
+  "beat_brock": false,
+  "presses_used": 4460,
+  "milestone_presses": {
+    "left_house": 101,
+    "got_starter": 2669,
+    "route_1": 2834,
+    "viridian_city": 3135
+  },
+  "presses_exact": true
+}

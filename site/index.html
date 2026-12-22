@@ -20,6 +20,7 @@
 <!-- Pixel art sprite definitions for Boulder Badge, trophy, and Kanto journey replay -->
 <svg class="sprite-defs" width="0" height="0" aria-hidden="true"><defs>
   <symbol id="art-badge" viewBox="0 0 32 32"><path d="M9 2h14v4h5v7h3v10h-6v6H8v-5H2V12h4V6h3z" fill="#759b96"/><path d="M10 4h11v4h5v13h-5v6H9v-6H5v-8h5z" fill="#d6e7ce"/><path d="M12 9h8v3h4v9h-7v5H9V15h3z" fill="#a8c9b7"/><path d="M11 5h10v3H11zM6 13h4v7H6z" fill="#fff5ce"/></symbol>
+  <symbol id="art-badge-cascade" viewBox="0 0 32 32"><path d="M13 1h6v4h3v4h3v4h3v12h-3v3h-4v3H11v-3H7v-3H4V13h3V9h3V5h3z" fill="#2f6f9c"/><path d="M14 4h4v4h3v4h3v4h2v8h-3v3h-4v2h-7v-2H8v-3H6v-8h2v-4h3V8h3z" fill="#7cc4e6"/><path d="M18 8h3v4h3v4h2v8h-3v3h-4v2h-5v-3h5v-3h3v-8h-2v-4h-2z" fill="#4b9cc9"/><path d="M12 11h3v3h-3v5H9v-5h3z" fill="#e6f6ff"/></symbol>
   <symbol id="art-pine" viewBox="0 0 100 130"><path d="M20 113h66v9H20z" fill="#143c3b" opacity=".3"/><path d="M44 79h16v41H44z" fill="#645c3b"/><path d="M51 79h9v41h-9z" fill="#2e4738"/><path d="M38 3h24v13h12v14h10v16H73v7h17v18h10v27H0V77h10V60h14V46H13V30h13V17h12z" fill="#245348"/><path d="M38 3h14v17h12v14H52v13h19v13H49v15h26v13H9V77h10V60h14V43H23V30h13V17h2z" fill="#3c7960"/><path d="M38 17h12v8H38zM22 62h13v8H22zM11 80h16v8H11z" fill="#78a677"/></symbol>
   <symbol id="art-roundtree" viewBox="0 0 100 110"><path d="M23 94h70v9H23z" fill="#163f3c" opacity=".25"/><path d="M42 55h17v45H42z" fill="#716244"/><path d="M51 62h8v38h-8z" fill="#3e5140"/><path d="M28 5h40v10h15v14h11v36H81v14H65v8H30V76H14V64H5V32h13V17h10z" fill="#335f4a"/><path d="M28 5h34v10h16v17H66v14H52v17H25V53H13V32h12V18h3z" fill="#60885c"/><path d="M28 15h26v8H28zM17 30h15v10H17z" fill="#a2b67c"/></symbol>
   <symbol id="art-rock" viewBox="0 0 100 70"><path d="M6 53h92v12H6z" fill="#53655a" opacity=".3"/><path d="M0 28h10V14h15V4h43v9h17v16h12v29H0z" fill="#668379"/><path d="M10 28h10V17h19V8h25v15H50v16H32v14H5V32h5z" fill="#a7bba0"/><path d="M55 27h22v8H55zM38 44h15v8H38z" fill="#4b6a66"/></symbol>
@@ -113,7 +114,7 @@
 
   <!-- Quiet interaction & scroll-discovery strip (outside the shareable poster) -->
   <div class="below-bar">
-    <span>Click any row above for the 10-rung pixel Kanto replay &amp; VOD. Save PNG exports a phone-readable poster.</span>
+    <span>Click any row above for the <span id="replay-hint">10-rung</span> pixel Kanto replay &amp; VOD. Save PNG exports a phone-readable poster.</span>
     <a class="jump-link" href="#cards" id="jump-cards">
       <span id="jump-cards-text">Browse trainer cards</span>
       <svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>
@@ -144,7 +145,7 @@
 
   <!-- Colophon -->
   <footer class="colophon">
-    <p>Every score here is read out of the game's own memory, never judged by a human. The rules, the harness, and every run's raw turn-by-turn log are public.</p>
+    <p id="colophon-claim">Every score here is read out of the game's own memory, never judged by a human. The rules, the harness, and every run's raw turn-by-turn log are public.</p>
     <div class="colophon-links">
       <a href="shortcutbench/">ShortcutBench <svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg></a>
       <a href="https://github.com/VibeCodyH/pokebench" target="_blank" rel="noopener">Source on GitHub <svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg></a>

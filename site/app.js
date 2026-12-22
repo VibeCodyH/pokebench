@@ -5,13 +5,15 @@ const finite = v => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 const fmtNum = v => finite(v) ? v.toLocaleString('en-US') : '—';
 const textVal = v => v == null || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v);
 const isLocal = run => /ollama|llamacpp/.test(String(run.provider || '').toLowerCase()) || String(run.execution_route || '').endsWith('-local');
-const isWon = run => run.furthest_index === 9;
-const categoryOf = run => run.category === 'rvb' ? 'rvb' : 'tab';
-const categoryNames = { tab: 'TAB · Tool Assisted', rvb: 'RVB · Raw Vision + Buttons' };
-const categoryShort = { tab: 'TAB', rvb: 'RVB' };
+const categoryOf = run => run.category === 'rvb' ? 'rvb' : run.category === 'frlg-tab' ? 'firered' : 'tab';
+const gameOf = run => GAMES[categoryOf(run)];
+const isWon = run => run.furthest_index === gameOf(run).ladder.length - 1;
+const categoryNames = { tab: 'TAB · Tool Assisted', rvb: 'RVB · Raw Vision + Buttons', firered: 'FireRed · Tool Assisted' };
+const categoryShort = { tab: 'TAB', rvb: 'RVB', firered: 'FireRed' };
 const categoryExplain = {
   tab: 'TAB = RAM state as text + button menu.',
-  rvb: 'RVB = raw Game Boy screenshots + button presses only.'
+  rvb: 'RVB = raw Game Boy screenshots + button presses only.',
+  firered: 'RAM state as text + button menu.'
 };
 const VIA_LABELS = { deepseek: 'direct', openrouter: 'OpenRouter', 'azure-foundry': 'Azure', chatgpt: 'ChatGPT', ollama: 'Ollama', llamacpp: 'llama.cpp' };
 
@@ -19,7 +21,7 @@ const ICO_ARROW = '<svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="c
 const ICO_FLIP = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>';
 const ICO_BACK = '<svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>';
 const ICO_CHEV = '<svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>';
-const ICO_BADGE = '<svg class="ico" viewBox="0 0 32 32" aria-hidden="true"><use href="#art-badge"/></svg>';
+const badgeIcon = game => `<svg class="ico" viewBox="0 0 32 32" aria-hidden="true"><use href="#${game.badgeArt}"/></svg>`;
 const ICO_PIN = '<svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>';
 const ICO_DOWN = '<svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>';
 const ICO_RIGHT = '<svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>';
@@ -82,8 +84,15 @@ const milestoneList = [
   { key: 'beat_brock', label: 'Beat Brock (Boulder Badge)', short: 'Beat Brock', tick: 'Badge' }
 ];
 const modelName = run => textVal(run.display_name || run.model);
-const milestoneLabel = run => milestoneList[run.furthest_index]?.label || 'No milestone reached';
-const stopLabel = run => milestoneList[run.furthest_index]?.short || 'No milestone';
+const fireredLadder = [
+  ...milestoneList.slice(0, 8),
+  { key: 'beat_brock', label: 'Beat Brock (Boulder Badge)', short: 'Beat Brock', tick: 'Brock' },
+  { key: 'mt_moon', label: 'Entered Mt. Moon', short: 'Mt. Moon', tick: 'Mt. Moon' },
+  { key: 'cerulean_city', label: 'Reached Cerulean City', short: 'Cerulean', tick: 'Cerulean' },
+  { key: 'beat_misty', label: 'Beat Misty (Cascade Badge)', short: 'Beat Misty', tick: 'Badge' }
+];
+const milestoneLabel = run => gameOf(run).ladder[run.furthest_index]?.label || 'No milestone reached';
+const stopLabel = run => gameOf(run).ladder[run.furthest_index]?.short || 'No milestone';
 const trophySvg = '<svg class="trophy" viewBox="0 0 32 37" aria-hidden="true"><use href="#art-trophy"/></svg>';
 
 function runTimestamp(run) {
@@ -122,12 +131,12 @@ const SORT_META = {
     kicker: '',
     pill: 'Lower is better',
     pillCanvas: 'LOWER IS BETTER',
-    sub: cat => `Pokémon Red, new save: beat Brock (1st Gym) in 1,000 turns. ${categoryExplain[cat]} Scored from RAM.`,
+    sub: cat => `${GAMES[cat].name}, new save: beat ${GAMES[cat].boss} (${GAMES[cat].gym}) in 1,000 turns. ${categoryExplain[cat]} Scored from RAM.`,
     cardsSub: 'Ranked by furthest stop, then fewest turns (lower is better). Select any trainer for the animated pixel Kanto replay or VOD.',
     shortNote: 'ties by first hit',
     rightHdr: 'Cost',
-    legWin: 'Beat Brock (budget used)',
-    legWinCanvas: 'Beat Brock (turns + cost)',
+    legWin: boss => `Beat ${boss} (budget used)`,
+    legWinCanvas: boss => `Beat ${boss} (turns + cost)`,
     legShort: 'Ran out (furthest stop + hit turn)'
   },
   cost: {
@@ -139,8 +148,8 @@ const SORT_META = {
     cardsSub: 'Ranked by furthest stop, then lowest run cost (lower is better). Select any trainer for the animated pixel Kanto replay or VOD.',
     shortNote: 'ties by run cost',
     rightHdr: 'Turns',
-    legWin: 'Beat Brock (run cost)',
-    legWinCanvas: 'Beat Brock (cost + turns)',
+    legWin: boss => `Beat ${boss} (run cost)`,
+    legWinCanvas: boss => `Beat ${boss} (cost + turns)`,
     legShort: 'Ran out (furthest stop + run cost)'
   },
   time: {
@@ -152,8 +161,8 @@ const SORT_META = {
     cardsSub: 'Ranked by furthest stop, then fastest active wall-clock time (lower is better). Select any trainer for the animated pixel Kanto replay or VOD.',
     shortNote: 'ties by wall clock',
     rightHdr: 'Turns',
-    legWin: 'Beat Brock (active wall clock)',
-    legWinCanvas: 'Beat Brock (wall clock + turns)',
+    legWin: boss => `Beat ${boss} (active wall clock)`,
+    legWinCanvas: boss => `Beat ${boss} (wall clock + turns)`,
     legShort: 'Ran out (furthest stop + wall clock)'
   }
 };
@@ -233,7 +242,7 @@ function videoURL(run) {
 const initParams = new URLSearchParams(location.search);
 const state = {
   runs: [],
-  category: ['rvb', 'compare'].includes(initParams.get('category')) ? initParams.get('category') : 'tab',
+  category: ['rvb', 'firered', 'compare'].includes(initParams.get('category')) ? initParams.get('category') : 'tab',
   sort: ['cost', 'time'].includes(initParams.get('sort')) ? initParams.get('sort') : 'turns',
   chartView: initParams.get('view') === 'winners' ? 'winners' : 'full',
   filter: 'all',
@@ -270,6 +279,35 @@ const mapLegs = [
   [mapPoints[6],[325,89],[298,61],mapPoints[7]],
   [mapPoints[7],[172,61],[141,70],mapPoints[8]], [mapPoints[8],mapPoints[9]]
 ];
+const redMap = { points: mapPoints, start: mapStart, legs: mapLegs, art: roads => `<path d="M362 0h38v300h-40v-30h15V181h-13zM0 288h84v12H0z" fill="#81c9b1"/>
+    <path d="M277 91h78v102h-89v-52h11z" fill="#80a66e"/>
+    ${trees([[280,69,.3],[310,58,.3],[343,61,.32],[268,107,.32],[344,108,.35],[277,135,.28],[342,153,.32],[260,183,.3]])}
+    ${tile('roundtree',8,112,37,41)}${tile('roundtree',53,167,31,34)}${tile('rock',160,19,32,23)}${grass(192,232,2,2)}
+    ${roads}
+    ${tile('house',10,212,58,48)}${tile('house',89,226,59,49)}${tile('house',159,116,53,44)}${tile('house',205,116,53,44)}${tile('house',232,12,57,48)}${tile('gym',34,5,86,66)}
+    <g class="map-place-names"><text x="13" y="205">PALLET TOWN</text><text x="139" y="296">LAB</text><text x="172" y="204">ROUTE 1</text><text x="158" y="109">VIRIDIAN CITY</text><text x="296" y="222">ROUTE 2</text><text x="296" y="236">FOREST</text><text x="215" y="85">PEWTER CITY</text><text x="25" y="91">BROCK'S GYM</text></g>` };
+// FireRed runs on to Cerulean, so its map keeps Kanto's real layout: up the west side, then east through Mt. Moon.
+const frStart = [24,268], frPoints = [[62,268],[122,268],[92,226],[92,184],[150,184],[122,240],[92,132],[92,82],[42,82],[212,82],[318,82],[318,134]];
+const frRoad = [92,268];   // Route 1 meets Pallet Town
+const frMap = { points: frPoints, start: frStart, legs: [
+  [frStart,frPoints[0]], [frPoints[0],frPoints[1]], [frPoints[1],frRoad,frPoints[2]], [frPoints[2],frPoints[3]], [frPoints[3],frPoints[4]],
+  [frPoints[4],frPoints[3],frPoints[2],[92,240],frPoints[5]], [frPoints[5],[92,240],frPoints[2],frPoints[3],frPoints[6]],
+  [frPoints[6],frPoints[7]], [frPoints[7],frPoints[8]], [frPoints[8],frPoints[7],frPoints[9]], [frPoints[9],frPoints[10]], [frPoints[10],frPoints[11]]
+], art: roads => `<path d="M372 0h28v300H214v-46h40v-22h118z" fill="#81c9b1"/><path d="M50 108h84v50H50z" fill="#80a66e"/>
+    ${trees([[44,104,.28],[42,126,.28],[110,104,.28],[112,126,.28],[66,100,.24]])}
+    <path d="M176 90V62h12V44h18V30h28v12h16v18h12v30z" fill="#668379"/><path d="M188 90V64h12V46h14V34h12v24h-14v22h-12v10z" fill="#a7bba0"/>
+    ${grass(196,196,2,1)}${tile('roundtree',196,140,34,38)}${tile('roundtree',246,132,31,34)}${tile('rock',262,92,28,20)}
+    ${roads}
+    ${tile('house',26,216,50,42)}${tile('house',134,226,56,46)}${tile('house',136,132,48,40)}${tile('house',112,30,50,42)}${tile('gym',8,16,74,57)}${tile('house',290,26,52,44)}${tile('gym',284,146,74,57)}
+    <g class="map-place-names"><text x="20" y="292">PALLET TOWN</text><text x="146" y="284">LAB</text><text x="106" y="216">ROUTE 1</text><text x="146" y="128">VIRIDIAN CITY</text><text x="8" y="136">FOREST</text><text x="108" y="26">PEWTER CITY</text><text x="10" y="12">BROCK'S GYM</text><text x="188" y="26">MT. MOON</text><text x="286" y="20">CERULEAN CITY</text><text x="286" y="214">MISTY'S GYM</text></g>` };
+
+/* Each board's game: its ladder, its goal and its map. TAB and RVB are both Pokémon Red. */
+const redGame = { name: 'Pokémon Red', tag: 'GEN 1 · RED', boss: 'Brock', gym: '1st Gym', badge: 'Boulder Badge', badgeArt: 'art-badge',
+  ladder: milestoneList, map: redMap, stops: [[0, 'House'], [3, 'Viridian'], [6, 'Forest'], [8, 'Gym']] };
+const fireredGame = { name: 'Pokémon FireRed', tag: 'GEN 3 · FIRERED', boss: 'Misty', gym: '2nd Gym', badge: 'Cascade Badge', badgeArt: 'art-badge-cascade',
+  ladder: fireredLadder, map: frMap, stops: [[0, 'House'], [7, 'Pewter']] };
+const GAMES = { tab: redGame, rvb: redGame, firered: fireredGame };
+
 const lineLength = pts => pts.slice(1).reduce((s,p,i) => s + Math.hypot(p[0]-pts[i][0],p[1]-pts[i][1]), 0);
 const linePath = pts => pts.map(([x,y],i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' ');
 function linePart(pts, frac) {
@@ -283,11 +321,12 @@ function linePart(pts, frac) {
   return part;
 }
 function ladder(run) {
-  const turns = milestoneList.map(m => {
+  const list = gameOf(run).ladder;
+  const turns = list.map(m => {
     const recs = run.milestones.filter(item => item.key === m.key && finite(item.turn));
     return recs.length ? Math.min(...recs.map(item => item.turn)) : null;
   });
-  return milestoneList.map((m, i) => {
+  return list.map((m, i) => {
     const turn = turns[i], prev = i ? turns[i-1] : 0;
     return { ...m, turn, reached: finite(turn) || i <= run.furthest_index,
       delta: finite(turn) && finite(prev) && turn >= prev ? turn - prev : null };
@@ -313,25 +352,20 @@ function modalStats(run) {
   </dl>`;
 }
 function runMap(run, rungs) {
-  const pins = mapPoints.map(([x,y], i) => {
+  const { map, boss } = gameOf(run);
+  const pins = map.points.map(([x,y], i) => {
     const r = rungs[i], label = `${r.label} · ${finite(r.turn) ? 'turn ' + fmtNum(r.turn) : r.reached ? 'turn ?' : 'not reached'}`;
     return `<button type="button" class="map-pin ${r.reached ? '' : 'unreached'} ${r.reached && !finite(r.turn) ? 'unknown' : ''} ${x > 280 ? 'sign-left' : x < 130 ? 'sign-right' : ''}" style="--x:${x/4}%;--y:${y/3}%" data-pin="${i}" aria-label="${esc(label)}"><span aria-hidden="true">${i+1}</span><span class="pin-sign" aria-hidden="true">${esc(label)}</span></button>`;
   }).join('');
-  const roads = linePath(mapLegs.flat());
+  const roads = linePath(map.legs.flat());
   return `<div class="replay-map" role="group" aria-label="Journey map for ${esc(modelName(run))}">
     <svg class="run-map" viewBox="0 0 400 300" aria-hidden="true"><rect width="400" height="300" fill="#cedfb0"/>
-    <path d="M362 0h38v300h-40v-30h15V181h-13zM0 288h84v12H0z" fill="#81c9b1"/>
-    <path d="M277 91h78v102h-89v-52h11z" fill="#80a66e"/>
-    ${trees([[280,69,.3],[310,58,.3],[343,61,.32],[268,107,.32],[344,108,.35],[277,135,.28],[342,153,.32],[260,183,.3]])}
-    ${tile('roundtree',8,112,37,41)}${tile('roundtree',53,167,31,34)}${tile('rock',160,19,32,23)}${grass(192,232,2,2)}
-    <path d="${roads}" fill="none" stroke="#849e6c" stroke-width="14" stroke-linejoin="round"/>
-    <path d="${roads}" fill="none" stroke="#f2dfac" stroke-width="9" stroke-linejoin="round"/>
-    ${tile('house',10,212,58,48)}${tile('house',89,226,59,49)}${tile('house',159,116,53,44)}${tile('house',205,116,53,44)}${tile('house',232,12,57,48)}${tile('gym',34,5,86,66)}
-    <g class="map-place-names"><text x="13" y="205">PALLET TOWN</text><text x="139" y="296">LAB</text><text x="172" y="204">ROUTE 1</text><text x="158" y="109">VIRIDIAN CITY</text><text x="296" y="222">ROUTE 2</text><text x="296" y="236">FOREST</text><text x="215" y="85">PEWTER CITY</text><text x="25" y="91">BROCK'S GYM</text></g>
-    <path class="replay-trail" d="M${mapStart.join(' ')}"/>
-    <g class="replay-skulls"></g><g class="replay-trainer" transform="translate(${mapStart.join(' ')})">${tile('trainer',-8,-24,16,24)}</g>
+    ${map.art(`<path d="${roads}" fill="none" stroke="#849e6c" stroke-width="14" stroke-linejoin="round"/>
+    <path d="${roads}" fill="none" stroke="#f2dfac" stroke-width="9" stroke-linejoin="round"/>`)}
+    <path class="replay-trail" d="M${map.start.join(' ')}"/>
+    <g class="replay-skulls"></g><g class="replay-trainer" transform="translate(${map.start.join(' ')})">${tile('trainer',-8,-24,16,24)}</g>
     <g class="replay-finish" visibility="hidden"></g></svg>${pins}<div class="blackout-overlay" aria-hidden="true"></div></div>
-    <p class="map-caption">1-10: ladder order · teal = recorded · gold = replayed · ${isWon(run) ? 'trophy = beat Brock' : 'red X = stop'} · skull = faint</p>`;
+    <p class="map-caption">1-${rungs.length}: ladder order · teal = recorded · gold = replayed · ${isWon(run) ? `trophy = beat ${boss}` : 'red X = stop'} · skull = faint</p>`;
 }
 function runDetails(run, rungs) {
   const largest = Math.max(-1, ...rungs.map(r => r.delta ?? -1));
@@ -363,16 +397,16 @@ function modalCardMarkup(run) {
             ${categoryOf(run) === 'rvb' ? '<span class="tag rvb">RVB</span>' : ''}
             <span class="tag ${isLocal(run) ? 'local' : 'api'}">${isLocal(run) ? 'LOCAL' : 'API'}</span>
             <span class="tag">${esc(textVal(run.family))}</span>
-            <span class="tag">GEN 1 · RED</span>
+            <span class="tag">${gameOf(run).tag}</span>
           </div>
-          <p class="furthest"><b>${Math.max(0, run.furthest_index + 1)}/10</b> ${esc(milestoneLabel(run))}</p>
+          <p class="furthest"><b>${Math.max(0, run.furthest_index + 1)}/${rungs.length}</b> ${esc(milestoneLabel(run))}</p>
           ${modalStats(run)}
           ${otherModeBlock(run)}
           ${facts([['Prompt', run.prompt_version], ['Route', run.execution_route], ['Run date', formatDay(runDay(run))]])}
           ${run.caveat ? `<p class="run-caveat"><b>CAVEAT</b> ${esc(run.caveat)}</p>` : ''}
           <div class="modal-actions">
             ${inspectBtn(run)}
-            <button type="button" class="modal-btn secondary" data-replay="flip">${ICO_FLIP} Flip for 10-rung replay</button>
+            <button type="button" class="modal-btn secondary" data-replay="flip">${ICO_FLIP} Flip for ${rungs.length}-rung replay</button>
           </div>
         </div>
       </div>
@@ -406,6 +440,7 @@ function modalCardMarkup(run) {
 const replays = new WeakMap();
 let activeReplay = null;
 function replayTimeline(run, rungs) {
+  const { map } = gameOf(run);
   const arrivals = [0]; let lastKnown = 0;
   for (let i = 0; i <= run.furthest_index; i++) {
     const t = rungs[i].turn;
@@ -421,8 +456,8 @@ function replayTimeline(run, rungs) {
   }
   const segments = arrivals.slice(1).map((end, i) => {
     const tail = i > run.furthest_index;
-    const stop = mapPoints[run.furthest_index] || mapStart;
-    const pts = tail ? !isWon(run) && end > arrivals[i] ? linePart(mapLegs[i], 0.55) : [stop, stop] : mapLegs[i];
+    const stop = map.points[run.furthest_index] || map.start;
+    const pts = tail ? !isWon(run) && end > arrivals[i] ? linePart(map.legs[i], 0.55) : [stop, stop] : map.legs[i];
     const known = tail ? run.furthest_index < 0 || finite(rungs[i-1].turn) : finite(rungs[i].delta);
     return { start: arrivals[i], end, points: pts, weight: known ? end - arrivals[i] : run.turns_used / (arrivals.length - 1), duration: 0 };
   });
@@ -443,7 +478,7 @@ function getReplay(cardEl) {
   const timeline = replayTimeline(run, rungs);
   const faints = (Array.isArray(run.blackouts) ? run.blackouts : []).filter(t => finite(t) && t <= run.turns_used).sort((a,b) => a-b).map(turn => {
     let pin = rungs.findIndex(r => finite(r.turn) && r.turn > turn);
-    if (pin < 0) pin = Math.min(9, Math.max(0, run.furthest_index + 1));
+    if (pin < 0) pin = Math.min(rungs.length - 1, Math.max(0, run.furthest_index + 1));
     return { turn, pin, at: null };
   });
   const replay = {
@@ -457,7 +492,7 @@ function getReplay(cardEl) {
     play: cardEl.querySelector('[data-replay="play"]'), status: cardEl.querySelector('.replay-status')
   };
   cardEl.querySelector('.replay-skulls').innerHTML = faints.map((f, i) => {
-    const [x, y] = mapPoints[f.pin];
+    const [x, y] = gameOf(run).map.points[f.pin];
     return `<g data-faint="${i}" visibility="hidden" transform="translate(${x+13+(i%3)*7} ${y-38-Math.floor(i/3)*11})"><title>Fainted at turn ${fmtNum(f.turn)} · heading to ${esc(rungs[f.pin].label)}</title><path d="M3 0h10v2h3v10h-3v5H3v-5H0V2h3z" fill="#f8f7eb" stroke="#101c20" stroke-width="2"/><path d="M3 5h4v4H3zM10 5h4v4h-4zM7 10h3v3H7zM5 14h2v3H5zM10 14h2v3h-2z" fill="#101c20"/></g>`;
   }).join('');
   replay.skulls = [...cardEl.querySelectorAll('[data-faint]')];
@@ -508,7 +543,7 @@ function drawReplay(replay, turn, instant = false) {
   const { run, rungs, segments, counters } = replay, before = replay.turn;
   replay.turn = turn;
   const ratio = run.turns_used ? turn / run.turns_used : 1;
-  let walked = [mapStart];
+  let walked = [gameOf(run).map.start];
   for (const seg of segments) {
     if (turn < seg.start) break;
     const f = seg.end > seg.start ? (turn - seg.start) / (seg.end - seg.start) : 1;
@@ -654,7 +689,7 @@ function computeBoardData(sort = state.sort) {
   const medianTime = medianOf(timedWins.map(runTime));
   const passPct = ranked.length ? Math.round((winners.length / ranked.length) * 100) : 0;
   return {
-    sort, ranked, rankMeta, winners, short, nameCounts, latestDay,
+    sort, game: GAMES[state.category], ranked, rankMeta, winners, short, nameCounts, latestDay,
     fastest, cheapest, fastestTime, bestLocal, locals,
     medianWin: medianWin != null ? Math.round(medianWin) : null,
     medianCost, medianTime, pricedWinCount: pricedWins.length, timedWinCount: timedWins.length,
@@ -663,13 +698,13 @@ function computeBoardData(sort = state.sort) {
 }
 
 function buildKpiItems(data, winnersOnly) {
-  const { sort, winners, fastest, cheapest, fastestTime, bestLocal, medianWin, medianCost, medianTime, pricedWinCount, timedWinCount } = data;
+  const { sort, game, winners, fastest, cheapest, fastestTime, bestLocal, medianWin, medianCost, medianTime, pricedWinCount, timedWinCount } = data;
   if (sort === 'cost') {
     const third = winnersOnly
       ? { sprite: '', label: 'Median winning cost', name: medianCost != null ? priceText({ cost_usd: medianCost }) : '—', stat: `${pricedWinCount} priced winners`, cls: '' }
       : { sprite: '', label: 'Fastest wall clock', name: fastestTime ? modelName(fastestTime) : 'None yet', stat: fastestTime ? fmtTime(runTime(fastestTime)) : '—', cls: 'accent-gold' };
     return [
-      { sprite: cheapest ? trainerSvg(cheapest, 'kpi-sprite') : '', spriteRun: cheapest, label: 'Cheapest Boulder Badge', name: cheapest ? modelName(cheapest) : 'None yet', stat: cheapest ? `${estPlain(cheapest)}${priceText(cheapest)}` : '—', cls: 'accent-gold' },
+      { sprite: cheapest ? trainerSvg(cheapest, 'kpi-sprite') : '', spriteRun: cheapest, label: `Cheapest ${game.badge}`, name: cheapest ? modelName(cheapest) : 'None yet', stat: cheapest ? `${estPlain(cheapest)}${priceText(cheapest)}` : '—', cls: 'accent-gold' },
       { sprite: '', spriteRun: null, label: 'Fewest turns', name: fastest ? modelName(fastest) : 'None yet', stat: fastest ? `${fmtNum(fastest.turns_used)} turns` : '—', cls: 'accent-gold' },
       { ...third, spriteRun: null }
     ];
@@ -688,14 +723,15 @@ function buildKpiItems(data, winnersOnly) {
     ? { sprite: '', label: 'Median winning run', name: medianWin ? `${fmtNum(medianWin)} turns` : '—', stat: `${winners.length} badge winners`, cls: '' }
     : { sprite: '', label: 'Furthest local model', name: bestLocal ? modelName(bestLocal) : 'None yet', stat: bestLocal ? `${stopLabel(bestLocal)}${finite(furthestTurn(bestLocal)) ? ' · turn ' + fmtNum(furthestTurn(bestLocal)) : ''}` : '—', cls: 'accent-green' };
   return [
-    { sprite: fastest ? trainerSvg(fastest, 'kpi-sprite') : '', spriteRun: fastest, label: 'Fastest Boulder Badge', name: fastest ? modelName(fastest) : 'None yet', stat: fastest ? `${fmtNum(fastest.turns_used)} turns` : '—', cls: 'accent-gold' },
+    { sprite: fastest ? trainerSvg(fastest, 'kpi-sprite') : '', spriteRun: fastest, label: `Fastest ${game.badge}`, name: fastest ? modelName(fastest) : 'None yet', stat: fastest ? `${fmtNum(fastest.turns_used)} turns` : '—', cls: 'accent-gold' },
     { sprite: '', spriteRun: null, label: 'Cheapest winning run', name: cheapest ? modelName(cheapest) : 'None yet', stat: cheapest ? `${estPlain(cheapest)}${priceText(cheapest)}` : '—', cls: 'accent-gold' },
     { ...third, spriteRun: null }
   ];
 }
 
 function renderShareFrame(data) {
-  const { sort, ranked, rankMeta, winners, short, nameCounts, latestDay, locals, passPct } = data;
+  const { sort, game, ranked, rankMeta, winners, short, nameCounts, latestDay, locals, passPct } = data;
+  const { boss, ladder: rungs } = game;
   const cat = state.category;
   const winnersOnly = state.chartView === 'winners';
   const sm = SORT_META[sort];
@@ -703,10 +739,10 @@ function renderShareFrame(data) {
 
   $('frame-kicker').textContent = `PokéBench · ${categoryShort[cat]} Leaderboard${sm.kicker} · ${latestDay ? formatDay(latestDay) : 'Live'}`;
   $('frame-headline').textContent = winnersOnly
-    ? `${winners.length} of ${ranked.length} AIs beat Brock.`
-    : `${winners.length} AIs beat Brock. ${short.length} ran out of turns.`;
+    ? `${winners.length} of ${ranked.length} AIs beat ${boss}.`
+    : `${winners.length} AIs beat ${boss}. ${short.length} ran out of turns.`;
   $('frame-sub').textContent = sm.sub(cat);
-  $('pass-badge').innerHTML = `<div class="pass-top"><span class="pass-rate">${passPct}%</span><span class="pass-lbl">beat Brock (${winners.length}/${ranked.length})</span></div><span class="pass-bar" aria-hidden="true"><i style="width:${passPct}%"></i></span>`;
+  $('pass-badge').innerHTML = `<div class="pass-top"><span class="pass-rate">${passPct}%</span><span class="pass-lbl">beat ${boss} (${winners.length}/${ranked.length})</span></div><span class="pass-bar" aria-hidden="true"><i style="width:${passPct}%"></i></span>`;
 
   const kpiItems = buildKpiItems(data, winnersOnly);
   $('kpi-strip').innerHTML = kpiItems.map(k =>
@@ -736,8 +772,8 @@ function renderShareFrame(data) {
       : '';
     const metricPlain = sort === 'cost' ? (missing ? 'unpriced' : `${estPlain(r)}${priceText(r)}`)
       : sort === 'time' ? fmtTime(val) : `${fmtNum(r.turns_used)} turns`;
-    const titleStr = `${modelName(r)}: beat Brock in ${fmtNum(r.turns_used)} turns · ${estPlain(r)}${priceText(r)} · ${fmtTime(playTime(r))}`;
-    return `<button type="button" class="chart-row ${rm.rank === 1 ? 'is-first' : ''}" data-uid="${esc(r.uid)}" title="${esc(titleStr)}" aria-label="Rank ${rm.label}, ${esc(modelName(r))}, beat Brock, ${esc(metricPlain)}, open details">
+    const titleStr = `${modelName(r)}: beat ${boss} in ${fmtNum(r.turns_used)} turns · ${estPlain(r)}${priceText(r)} · ${fmtTime(playTime(r))}`;
+    return `<button type="button" class="chart-row ${rm.rank === 1 ? 'is-first' : ''}" data-uid="${esc(r.uid)}" title="${esc(titleStr)}" aria-label="Rank ${rm.label}, ${esc(modelName(r))}, beat ${boss}, ${esc(metricPlain)}, open details">
       <span class="r-rank">${esc(rm.label)}</span>
       <span class="r-name"><span class="r-name-text">${esc(modelName(r))}</span>${viaTag(r)}${localTag(r)}</span>
       <span class="r-plot">${winGrid.map(g => `<span class="r-grid" style="left:${(g / scale.max * 100).toFixed(2)}%"></span>`).join('')}<span class="r-rail"></span>${missing ? '' : `<span class="r-bar" style="width:${pct.toFixed(2)}%"></span>`}<span class="r-val ${missing ? 'is-none' : inside ? 'is-inside' : ''}" style="${missing ? '' : `left:${inside ? pct.toFixed(2) + '%' : `max(4px, ${pct.toFixed(2)}%)`}`}">${valHtml}</span><span class="r-caret">${ICO_CHEV}</span></span>
@@ -748,12 +784,12 @@ function renderShareFrame(data) {
   const winAxisHtml = `<div class="chart-axis"><span></span><span></span><div class="axis-ticks">${scale.ticks.map((g, idx, arr) =>
     `<span class="axis-tick ${idx === 0 ? 'first' : idx === arr.length - 1 ? 'last' : ''}" style="left:${(g / scale.max * 100).toFixed(2)}%">${esc(scale.fmt(g))}</span>`).join('')}</div>${winnersOnly ? '<span></span>' : ''}</div>`;
 
-  const rvbFiller = (!winnersOnly && short.length - winners.length >= 3)
+  const rvbFiller = (!winnersOnly && game === redGame && short.length - winners.length >= 3)
     ? `<div class="rvb-callout"><strong>Why RVB is harder than TAB</strong>Models see only raw 160×144 Game Boy frames — no RAM map, no coordinates, no HP numbers.</div>` : '';
 
   const winColHtml = `<div class="chart-col win-col">
     <div class="col-head">
-      <h2>${ICO_BADGE} Beat Brock <span class="col-count">${winners.length}</span></h2>
+      <h2>${badgeIcon(game)} Beat ${boss} <span class="col-count">${winners.length}</span></h2>
       <div class="col-head-right">
         <span class="dir-pill">${ICO_DOWN} ${esc(sm.pill)}</span>
         ${winnersOnly ? `<span class="col-cost-hdr">${esc(sm.rightHdr)}</span>` : ''}
@@ -763,7 +799,7 @@ function renderShareFrame(data) {
     ${winAxisHtml}
   </div>`;
 
-  const stopX = idx => ((idx + 1) / milestoneList.length) * 100;
+  const stopX = idx => ((idx + 1) / rungs.length) * 100;
   const shortRowsHtml = short.map((r) => {
     const rm = rankMeta.get(r);
     const none = r.furthest_index < 0;
@@ -778,18 +814,17 @@ function renderShareFrame(data) {
     return `<button type="button" class="chart-row" data-uid="${esc(r.uid)}" title="${esc(modelName(r))}: ${esc(titleDetail)}" aria-label="Rank ${rm.label}, ${esc(modelName(r))}, ${esc(stopLabel(r))}, open details">
       <span class="r-rank">${esc(rm.label)}</span>
       <span class="r-name"><span class="r-name-text">${esc(modelName(r))}</span>${viaTag(r)}${localTag(r)}</span>
-      <span class="r-plot">${[0, 3, 6, 8].map(s => `<span class="r-grid" style="left:${stopX(s)}%"></span>`).join('')}${none ? '' : `<span class="r-bar short" style="width:${pct.toFixed(2)}%"></span>`}<span class="r-val ${none ? 'is-none' : ''}" style="left:${pct.toFixed(2)}%">${esc(stopLabel(r))}${metricNote}</span><span class="r-caret">${ICO_CHEV}</span></span>
+      <span class="r-plot">${game.stops.map(([s]) => `<span class="r-grid" style="left:${stopX(s)}%"></span>`).join('')}${none ? '' : `<span class="r-bar short" style="width:${pct.toFixed(2)}%"></span>`}<span class="r-val ${none ? 'is-none' : ''}" style="left:${pct.toFixed(2)}%">${esc(stopLabel(r))}${metricNote}</span><span class="r-caret">${ICO_CHEV}</span></span>
     </button>`;
   }).join('');
 
-  const shortPips = milestoneList.map((_, s) => `<span class="axis-pip" style="left:${stopX(s)}%"></span>`).join('');
-  const shortTicks = [[0, 'House'], [3, 'Viridian'], [6, 'Forest'], [8, 'Gym']];
-  const shortAxisHtml = `<div class="chart-axis"><span></span><span></span><div class="axis-ticks">${shortPips}${shortTicks.map(([idx, lbl]) =>
+  const shortPips = rungs.map((_, s) => `<span class="axis-pip" style="left:${stopX(s)}%"></span>`).join('');
+  const shortAxisHtml = `<div class="chart-axis"><span></span><span></span><div class="axis-ticks">${shortPips}${game.stops.map(([idx, lbl]) =>
     `<span class="axis-tick" style="left:${stopX(idx)}%">${lbl}</span>`).join('')}</div></div>`;
 
   const shortColHtml = `<div class="chart-col short-col">
     <div class="col-head"><h2>Ran out of turns <span class="col-count short">${short.length}</span></h2><span class="dir-pill short">${ICO_RIGHT} Further is better</span></div>
-    <div class="chart-rows">${shortRowsHtml || '<div class="empty">Every model beat Brock.</div>'}</div>
+    <div class="chart-rows">${shortRowsHtml || '<div class="empty">Every model beat ${boss}.</div>'}</div>
     ${shortAxisHtml}
   </div>`;
 
@@ -800,20 +835,21 @@ function renderShareFrame(data) {
 
   const localWinCount = winners.filter(isLocal).length;
   $('frame-legend').innerHTML = winnersOnly
-    ? `<span class="leg-item"><i class="leg-swatch win"></i>Boulder Badge (${localWinCount}/${locals.length} local)</span><span>≈ estimated / API-equiv · — pricing unavailable</span><span class="frame-tagline">Billions of parameters vs. one old man.</span>`
-    : `<span class="leg-item"><i class="leg-swatch win"></i>${esc(sm.legWin)}</span><span class="leg-item"><i class="leg-swatch short"></i>${esc(sm.legShort)}</span><span class="frame-tagline">Billions of parameters vs. one old man.</span>`;
+    ? `<span class="leg-item"><i class="leg-swatch win"></i>${game.badge} (${localWinCount}/${locals.length} local)</span><span>≈ estimated / API-equiv · — pricing unavailable</span><span class="frame-tagline">Billions of parameters vs. one old man.</span>`
+    : `<span class="leg-item"><i class="leg-swatch win"></i>${esc(sm.legWin(boss))}</span><span class="leg-item"><i class="leg-swatch short"></i>${esc(sm.legShort)}</span><span class="frame-tagline">Billions of parameters vs. one old man.</span>`;
 
   $('jump-cards-text').textContent = `Browse all ${ranked.length} trainer cards`;
 }
 
 function buildFilterChrome(data) {
-  const { ranked, winners, short } = data;
+  const { game, ranked, winners, short } = data;
+  const rungs = game.ladder;
   const localCount = ranked.filter(isLocal).length;
   const apiCount = ranked.length - localCount;
 
   const filterDefs = [
     ['all', 'All', ranked.length],
-    ['won', 'Beat Brock', winners.length],
+    ['won', `Beat ${game.boss}`, winners.length],
     ['short', 'Ran out', short.length],
     ['local', 'Local', localCount],
     ['api', 'API', apiCount]
@@ -824,8 +860,8 @@ function buildFilterChrome(data) {
   const stopSel = $('stop-filter');
   const noneCnt = ranked.filter(r => r.furthest_index < 0).length;
   stopSel.innerHTML = `<option value="all">All stops (${ranked.length})</option>` +
-    milestoneList.slice().reverse().map((m, revIdx) => {
-      const idx = milestoneList.length - 1 - revIdx;
+    rungs.slice().reverse().map((m, revIdx) => {
+      const idx = rungs.length - 1 - revIdx;
       const cnt = ranked.filter(r => r.furthest_index === idx).length;
       return `<option value="${idx}">${esc(m.short)} (${cnt})</option>`;
     }).join('') +
@@ -834,7 +870,7 @@ function buildFilterChrome(data) {
 }
 
 function renderCardGrid(data, announce = false) {
-  const { sort, ranked, rankMeta, nameCounts } = data;
+  const { sort, game, ranked, rankMeta, nameCounts } = data;
 
   document.querySelectorAll('#type-filters [data-filter]').forEach(btn => {
     btn.setAttribute('aria-pressed', String(btn.dataset.filter === state.filter));
@@ -864,7 +900,7 @@ function renderCardGrid(data, announce = false) {
     const rm = rankMeta.get(run);
     const done = isWon(run);
     const rankCls = rm.rank === 1 ? 'r1' : rm.rank === 2 ? 'r2' : rm.rank === 3 ? 'r3' : '';
-    const pips = Array.from({ length: 10 }, (_, i) => `<i class="${i <= run.furthest_index ? 'hit' : ''}"></i>`).join('');
+    const pips = Array.from({ length: game.ladder.length }, (_, i) => `<i class="${i <= run.furthest_index ? 'hit' : ''}"></i>`).join('');
     const via = nameCounts[modelName(run)] > 1 ? (VIA_LABELS[run.provider] || run.provider) : run.provider;
     const hasVod = Boolean(videoURL(run));
     const costMissing = !isLocal(run) && !finite(run.cost_usd);
@@ -887,11 +923,11 @@ function renderCardGrid(data, announce = false) {
           <div class="${sort === 'cost' ? 'is-sort-key' : ''}"><div class="kv-label">Cost</div><div class="kv-value ${isLocal(run) ? 'free' : ''}" ${costMissing ? 'title="Pricing unavailable / unmetered"' : ''}>${estMark(run)}${priceText(run)}</div></div>
           <div class="${sort === 'time' ? 'is-sort-key' : ''}"><div class="kv-label">Time</div><div class="kv-value">${fmtTime(playTime(run))}</div></div>
         </div>
-        <div class="pips ${done ? 'won' : ''}" title="${Math.max(0, run.furthest_index + 1)} of 10 milestones reached" aria-hidden="true">${pips}</div>
+        <div class="pips ${done ? 'won' : ''}" title="${Math.max(0, run.furthest_index + 1)} of ${game.ladder.length} milestones reached" style="--rungs:${game.ladder.length}" aria-hidden="true">${pips}</div>
         ${otherModeLine(run)}
       </div>
       <div class="foot ${done ? 'won' : ''}">
-        <span class="foot-stop">${done ? ICO_BADGE : ICO_PIN}${esc(stopLabel(run))}</span>
+        <span class="foot-stop">${done ? badgeIcon(game) : ICO_PIN}${esc(stopLabel(run))}</span>
         <span class="foot-meta">${hasVod ? '<span class="vod-pill">VOD</span>' : ''}<span>Replay</span>${ICO_CHEV}</span>
       </div>
     </button>`;
@@ -899,14 +935,11 @@ function renderCardGrid(data, announce = false) {
 }
 
 function buildCategoryTabs() {
-  const counts = {
-    tab: state.runs.filter(r => categoryOf(r) === 'tab').length,
-    rvb: state.runs.filter(r => categoryOf(r) === 'rvb').length
-  };
-  const catShortNames = { tab: 'TAB · Assisted', rvb: 'RVB · Vision' };
-  $('categories').innerHTML = ['tab', 'rvb'].map(cat =>
-    `<button type="button" class="seg-btn" data-category="${cat}" aria-pressed="${state.category === cat}"><span class="seg-full-lbl">${categoryNames[cat]}</span><span class="seg-short-lbl">${catShortNames[cat]}</span> <span class="seg-count">(${counts[cat]})</span></button>`).join('')
-    + `<button type="button" class="seg-btn" data-category="compare" aria-pressed="${state.category === 'compare'}">Compare <span class="seg-count">(${pairedModels().length})</span></button>`;
+  const catShortNames = { tab: 'TAB · Assisted', rvb: 'RVB · Vision', firered: 'FireRed' };
+  const tab = cat => `<button type="button" class="seg-btn" data-category="${cat}" aria-pressed="${state.category === cat}"><span class="seg-full-lbl">${categoryNames[cat]}</span><span class="seg-short-lbl">${catShortNames[cat]}</span> <span class="seg-count">(${state.runs.filter(r => categoryOf(r) === cat).length})</span></button>`;
+  $('categories').innerHTML = tab('tab') + tab('rvb')
+    + `<button type="button" class="seg-btn" data-category="compare" aria-pressed="${state.category === 'compare'}">Compare <span class="seg-count">(${pairedModels().length})</span></button>`
+    + tab('firered');
 }
 
 function syncCategoryAndViewState() {
@@ -927,9 +960,16 @@ function renderAll(rebuildFilters = true) {
   syncCategoryAndViewState();
   const comparing = state.category === 'compare';
   if (!comparing) state.lastBoard = state.category;
+  // The FireRed harness is not on GitHub yet, so that board cannot claim it is.
+  $('colophon-claim').textContent = "Every score here is read out of the game's own memory, never judged by a human. " + (state.category === 'firered'
+    ? "Every run's raw turn-by-turn log is public. The FireRed harness code is not public yet."
+    : "The rules, the harness, and every run's raw turn-by-turn log are public.");
   $('share-frame').hidden = comparing; $('cards').hidden = comparing; $('compare').hidden = !comparing;
   document.querySelectorAll('.bar-right, .below-bar').forEach(el => { el.style.display = comparing ? 'none' : ''; });
   if (comparing) { renderCompare(); return; }
+  const game = GAMES[state.category];
+  document.querySelector('#chart-mode [data-view="winners"]').textContent = `Beat ${game.boss} only`;
+  $('replay-hint').textContent = `${game.ladder.length}-rung`;
   cachedBoardData = computeBoardData();
   renderShareFrame(cachedBoardData);
   if (rebuildFilters) buildFilterChrome(cachedBoardData);
@@ -976,7 +1016,8 @@ function drawPixelTrainerCanvas(ctx, x, y, scale, capColor) {
 async function buildShareCanvas(snap = boardSnapshot()) {
   if (document.fonts && document.fonts.ready) await document.fonts.ready;
   const data = snap.data;
-  const { sort, ranked, rankMeta, winners, short, nameCounts, latestDay, passPct } = data;
+  const { sort, game, ranked, rankMeta, winners, short, nameCounts, latestDay, passPct } = data;
+  const { boss, ladder: rungs } = game;
   const winnersOnly = snap.view === 'winners';
   const cat = snap.cat;
   const sm = SORT_META[sort];
@@ -1028,11 +1069,11 @@ async function buildShareCanvas(snap = boardSnapshot()) {
   const tx = innerX + 74;
   ctx.fillStyle = '#4e473b';
   ctx.font = '600 12px "IBM Plex Mono", monospace';
-  ctx.fillText(`POKÉBENCH · ${categoryShort[cat]} LEADERBOARD${sm.kicker.toUpperCase()} · ${(latestDay ? formatDay(latestDay) : 'LIVE').toUpperCase()}`, tx, y + 14);
+  ctx.fillText(`POKÉBENCH · ${categoryShort[cat].toUpperCase()} LEADERBOARD${sm.kicker.toUpperCase()} · ${(latestDay ? formatDay(latestDay) : 'LIVE').toUpperCase()}`, tx, y + 14);
 
   ctx.fillStyle = '#1b1915';
   ctx.font = '700 34px "Space Grotesk", system-ui, sans-serif';
-  const headline = winnersOnly ? `${winners.length} of ${ranked.length} AIs beat Brock.` : `${winners.length} AIs beat Brock. ${short.length} ran out of turns.`;
+  const headline = winnersOnly ? `${winners.length} of ${ranked.length} AIs beat ${boss}.` : `${winners.length} AIs beat ${boss}. ${short.length} ran out of turns.`;
   ctx.fillText(headline, tx, y + 50);
 
   ctx.fillStyle = '#4e473b';
@@ -1045,7 +1086,7 @@ async function buildShareCanvas(snap = boardSnapshot()) {
   ctx.fillStyle = '#1b1915'; ctx.font = '700 22px "IBM Plex Mono", monospace';
   ctx.textAlign = 'center'; ctx.fillText(`${passPct}%`, pbX + pbW / 2, pbY + 25);
   ctx.fillStyle = '#4e473b'; ctx.font = '600 9.5px "IBM Plex Mono", monospace';
-  ctx.fillText(`BEAT BROCK (${winners.length}/${ranked.length})`, pbX + pbW / 2, pbY + 38);
+  ctx.fillText(`BEAT ${boss.toUpperCase()} (${winners.length}/${ranked.length})`, pbX + pbW / 2, pbY + 38);
   const barX = pbX + 14, barY = pbY + 43, barW = pbW - 28;
   ctx.fillStyle = '#437f52'; ctx.fillRect(barX, barY, barW, 5);
   ctx.fillStyle = '#dfa922'; ctx.fillRect(barX, barY, barW * (passPct / 100), 5);
@@ -1145,7 +1186,7 @@ async function buildShareCanvas(snap = boardSnapshot()) {
     const plotW = innerW - rankW - nameW - valGutter - costW;
     const rowsTop = topY + colHeadH;
 
-    const gridFracs = kind === 'win' ? mScale.ticks.slice(1).map(v => v / mScale.max) : [0.1, 0.4, 0.7, 0.9];
+    const gridFracs = kind === 'win' ? mScale.ticks.slice(1).map(v => v / mScale.max) : game.stops.map(([i]) => (i + 1) / rungs.length);
     ctx.save();
     ctx.strokeStyle = '#d8cea9'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
     gridFracs.forEach(f => {
@@ -1193,7 +1234,7 @@ async function buildShareCanvas(snap = boardSnapshot()) {
       const isNone = kind === 'short' ? r.furthest_index < 0 : winVal == null;
       const frac = kind === 'win'
         ? (isNone ? 0 : Math.min(1, winVal / mScale.max))
-        : (isNone ? 0 : (r.furthest_index + 1) / 10);
+        : (isNone ? 0 : (r.furthest_index + 1) / rungs.length);
       const bh = winnersOnly ? 20 : (isFirst ? 16 : 14);
       const by = ry + (rowH - bh) / 2;
 
@@ -1255,8 +1296,8 @@ async function buildShareCanvas(snap = boardSnapshot()) {
 
     if (kind === 'short') {
       ctx.strokeStyle = '#766d5b'; ctx.lineWidth = 1;
-      for (let s = 1; s <= 10; s++) {
-        const px = plotX + (s / 10) * plotW;
+      for (let s = 1; s <= rungs.length; s++) {
+        const px = plotX + (s / rungs.length) * plotW;
         ctx.beginPath(); ctx.moveTo(px, axisY); ctx.lineTo(px, axisY + 4); ctx.stroke();
       }
     }
@@ -1267,7 +1308,7 @@ async function buildShareCanvas(snap = boardSnapshot()) {
           idx === arr.length - 1 ? mScale.fmtCanvasLast : mScale.fmt(v),
           idx === 0 ? 'left' : idx === arr.length - 1 ? 'right' : 'center'
         ])
-      : [[0.1, 'House', 'center'], [0.4, 'Viridian', 'center'], [0.7, 'Forest', 'center'], [0.9, 'Gym', 'center']];
+      : game.stops.map(([i, lbl]) => [(i + 1) / rungs.length, lbl, 'center']);
     ticks.forEach(([f, lbl, align]) => {
       ctx.fillStyle = f === 1 ? '#1b1915' : '#4e473b';
       ctx.font = `${f === 1 ? '700' : '500'} 11px "IBM Plex Mono", monospace`;
@@ -1279,7 +1320,7 @@ async function buildShareCanvas(snap = boardSnapshot()) {
   };
 
   let nextY = drawPanel({
-    topY: y, title: 'Beat Brock', count: winners.length,
+    topY: y, title: `Beat ${boss}`, count: winners.length,
     note: '', rows: winners, kind: 'win',
     rowH: rowHWin, showRight: true
   });
@@ -1305,7 +1346,7 @@ async function buildShareCanvas(snap = boardSnapshot()) {
     ctx.fillText(label, lx, fy + 22);
     lx += ctx.measureText(label).width + 16;
   };
-  drawSwatch('#dfa922', sm.legWinCanvas);
+  drawSwatch('#dfa922', sm.legWinCanvas(boss));
   if (!winnersOnly) drawSwatch('#437f52', sm.legShort);
   ctx.fillStyle = '#635a4b'; ctx.font = '500 11px "IBM Plex Mono", monospace';
   const line2 = winnersOnly
@@ -1443,7 +1484,7 @@ async function loadRuns() {
     const rows = await response.json();
     if (!Array.isArray(rows)) throw new Error('Expected a JSON array');
     if (id !== requestId) return;
-    const valid = rows.filter(r => r && typeof r === 'object' && Number.isInteger(r.furthest_index) && r.furthest_index >= -1 && r.furthest_index <= 9 && finite(r.turns_used));
+    const valid = rows.filter(r => r && typeof r === 'object' && Number.isInteger(r.furthest_index) && r.furthest_index >= -1 && r.furthest_index < gameOf(r).ladder.length && finite(r.turns_used));
     state.runs = valid.map((r, i) => ({ ...r, uid: `run-${i}`, milestones: Array.isArray(r.milestones) ? r.milestones.filter(m => m && typeof m === 'object') : [] }));
     pauseReplay();
     if (modalEl.open) modalEl.close();
@@ -1497,7 +1538,7 @@ function boardSnapshot() {   // the board a PNG export shows; Compare has no pos
 const otherCat = run => categoryOf(run) === 'tab' ? 'rvb' : 'tab';
 function bestByModel() {   // best run per model per category, by the board's own ranking
   const m = new Map();
-  for (const r of state.runs) {
+  for (const r of state.runs.filter(r => gameOf(r) === redGame)) {
     const k = modelName(r), c = categoryOf(r), e = m.get(k) || {};
     if (!e[c] || betterRun(r, e[c])) e[c] = r;
     m.set(k, e);
@@ -1507,12 +1548,13 @@ function bestByModel() {   // best run per model per category, by the board's ow
 const pairedModels = () => [...bestByModel().entries()].filter(([, e]) => e.tab && e.rvb).map(([name, e]) => ({ name, tab: e.tab, rvb: e.rvb }));
 const stopTurn = r => isWon(r) ? r.turns_used : furthestTurn(r);
 function resultWords(r) {
-  if (isWon(r)) return { stop: 'Beat Brock', turn: `turn ${fmtNum(r.turns_used)}` };
+  if (isWon(r)) return { stop: `Beat ${gameOf(r).boss}`, turn: `turn ${fmtNum(r.turns_used)}` };
   if (r.furthest_index < 0) return { stop: 'No milestone', turn: `${fmtNum(r.turns_used)} turns` };
   return { stop: stopLabel(r), turn: `turn ${fmtNum(furthestTurn(r))}` };
 }
 
 function otherModeLine(run) {
+  if (gameOf(run) !== redGame) return '';   // FireRed has one mode
   const oc = otherCat(run), o = bestByModel().get(modelName(run))?.[oc];
   if (!o) return `<div class="t-other none">${MARK[oc]}<span class="t-other-cat">${categoryShort[oc]}</span><span>no ranked run</span></div>`;
   const w = resultWords(o);
@@ -1520,6 +1562,7 @@ function otherModeLine(run) {
 }
 
 function otherModeBlock(run) {
+  if (gameOf(run) !== redGame) return '';
   const c = categoryOf(run), oc = otherCat(run), o = bestByModel().get(modelName(run))?.[oc];
   if (!o) return '';
   const turns = r => Object.fromEntries(ladder(r).map(m => [m.key, m.turn]));
