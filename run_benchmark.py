@@ -45,6 +45,19 @@ from qwen_red import (
 )
 
 
+def whited_out(state, state_after, steps):
+    """True when the party whited out this turn. Red halves the money (floor) and warps to the last Pokémon
+    Center: no purchase does both. FireRed's penalty depends on level and badges instead, so there it is the
+    game's own "whited out" line, or losing money and changing map in a turn that began inside a battle."""
+    if any("whited out" in str(s.get("said") or "") for s in steps if isinstance(s, dict)):
+        return True
+    before, after = ((s.get("player") or {}).get("money") for s in (state, state_after))
+    maps = [(s.get("map") or {}).get("map_id") for s in (state, state_after)]
+    if not (isinstance(before, int) and isinstance(after, int) and before > 0) or maps[0] == maps[1]:
+        return False
+    return after == before // 2 or bool((state.get("battle") or {}).get("in_battle") and after < before)
+
+
 def load_model(model_key, registry_path=None):
     """Load one registry row; context is the registry's alias for num_ctx."""
     with open(registry_path or os.path.join(HERE, "models.yaml")) as source:
@@ -1038,13 +1051,8 @@ def run(model, provider, server, budget=1000, run_name="run", no_frames=False,
                 after = step.get("after") if isinstance(step, dict) else None
                 if isinstance(after, dict) and after.get("map_id") is not None:
                     record({"map": {"map_id": after["map_id"]}}, turn, running)
-            # A white-out halves the money (floor) and warps to the last Pokémon Center: no purchase does both.
             if isinstance(state_after, dict):
-                money_before = (state.get("player") or {}).get("money")
-                money_after = (state_after.get("player") or {}).get("money")
-                if (isinstance(money_before, int) and isinstance(money_after, int) and money_before > 0
-                        and money_after == money_before // 2
-                        and (state.get("map") or {}).get("map_id") != (state_after.get("map") or {}).get("map_id")):
+                if whited_out(state, state_after, steps):
                     blackouts.append(turn)
                     print(f"💀 BLACKOUT (turn {turn})", flush=True)
             # /action supplies RAM state: credit even a milestone on the last budgeted turn.
