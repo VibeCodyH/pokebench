@@ -567,6 +567,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   letter-spacing: 0.03em;
 }
 
+.r-fixed { background: var(--gold-soft); white-space: nowrap; }
+@media (max-width: 600px) {
+  .r-fixed { margin-left: -4px; padding: 0; border: 0; background: none; font-size: 12px; }
+  .r-fixed-word { display: none; }
+}
+
 .chart-col.short-col .chart-row,
 .chart-col.short-col .chart-axis {
   grid-template-columns: 28px 206px minmax(0, 1fr);

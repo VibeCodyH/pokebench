@@ -466,7 +466,8 @@ class TabUnchangedTests(RunFixture):
                     ("neon", misty(718)), ("opus", misty(698)),
                     ("qwen", {"turns_used": 1000, "furthest_index": 3, "furthest_key": "viridian_city",
                               "termination_reason": "budget", "milestones": [{"key": "viridian_city", "turn": 739}]}),
-                    ("fixed-buttons", {**misty(500), "harness_version": 3}),  # other buttons: not the same game
+                    ("fixed-buttons", {**misty(500), "harness_version": 3}),  # listed, and tagged on the page
+                    ("next-harness", {**misty(400), "harness_version": 4}),
                     ("old-prompt", {**misty(600), "prompt_version": "frlg-tab1"}),
                     ("stopped", {**misty(650), "termination_reason": "stopped"}),
                     ("no-category", {**misty(640), "category": None}),
@@ -477,8 +478,8 @@ class TabUnchangedTests(RunFixture):
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 build_runs.main(root)
             board = json.loads(Path(root, "site", "runs.json").read_text())
-            self.assertEqual([r["run_id"] for r in board], ["opus", "neon", "qwen"])
-            self.assertIn("0 TAB, 0 RVB, 3 FRLG-TAB", out.getvalue())
+            self.assertEqual([r["run_id"] for r in board], ["fixed-buttons", "opus", "neon", "qwen"])
+            self.assertIn("0 TAB, 0 RVB, 4 FRLG-TAB", out.getvalue())
             self.assertIn("2 with a category and prompt version that do not match", out.getvalue())
             self.assertIn("1 on another harness version", out.getvalue())
 

@@ -8,6 +8,9 @@ const isLocal = run => /ollama|llamacpp/.test(String(run.provider || '').toLower
 const categoryOf = run => run.category === 'rvb' ? 'rvb' : run.category === 'frlg-tab' ? 'firered' : 'tab';
 const gameOf = run => GAMES[categoryOf(run)];
 const isWon = run => run.furthest_index === gameOf(run).ladder.length - 1;
+// FireRed harness 3 fixed a button that ate some presses, so its turn counts do not compare directly with harness 2.
+const fixedButtons = run => categoryOf(run) === 'firered' && run.harness_version >= 3;
+const FIXED_BUTTONS_NOTE = '* Fixed buttons: played after a fix for a bug that ate some button presses. Older runs had the bug, so turn counts don\'t compare directly.';
 const categoryNames = { tab: 'TAB · Tool Assisted', rvb: 'RVB · Raw Vision + Buttons', firered: 'FireRed · Tool Assisted' };
 const categoryShort = { tab: 'TAB', rvb: 'RVB', firered: 'FireRed' };
 const categoryExplain = {
@@ -395,6 +398,7 @@ function modalCardMarkup(run) {
           </div>
           <div class="card-tags">
             ${categoryOf(run) === 'rvb' ? '<span class="tag rvb">RVB</span>' : ''}
+            ${fixedButtons(run) ? '<span class="tag rvb">FIXED BUTTONS</span>' : ''}
             <span class="tag ${isLocal(run) ? 'local' : 'api'}">${isLocal(run) ? 'LOCAL' : 'API'}</span>
             <span class="tag">${esc(textVal(run.family))}</span>
             <span class="tag">${gameOf(run).tag}</span>
@@ -403,6 +407,7 @@ function modalCardMarkup(run) {
           ${modalStats(run)}
           ${otherModeBlock(run)}
           ${facts([['Prompt', run.prompt_version], ['Route', run.execution_route], ['Run date', formatDay(runDay(run))]])}
+          ${fixedButtons(run) ? `<p class="run-caveat"><b>FIXED BUTTONS</b> Played after a fix for a bug that ate some button presses. Older FireRed runs had the bug, so turn counts don't compare directly.</p>` : ''}
           ${run.caveat ? `<p class="run-caveat"><b>CAVEAT</b> ${esc(run.caveat)}</p>` : ''}
           <div class="modal-actions">
             ${inspectBtn(run)}
@@ -742,6 +747,8 @@ function renderShareFrame(data) {
     ? `${winners.length} of ${ranked.length} AIs beat ${boss}.`
     : `${winners.length} AIs beat ${boss}. ${short.length} ran out of turns.`;
   $('frame-sub').textContent = sm.sub(cat);
+  $('frame-note').hidden = !ranked.some(fixedButtons);
+  $('frame-note').textContent = FIXED_BUTTONS_NOTE;
   $('pass-badge').innerHTML = `<div class="pass-top"><span class="pass-rate">${passPct}%</span><span class="pass-lbl">beat ${boss} (${winners.length}/${ranked.length})</span></div><span class="pass-bar" aria-hidden="true"><i style="width:${passPct}%"></i></span>`;
 
   const kpiItems = buildKpiItems(data, winnersOnly);
@@ -751,6 +758,7 @@ function renderShareFrame(data) {
 
   const viaTag = r => nameCounts[modelName(r)] > 1 ? `<span class="r-via">${esc(VIA_LABELS[r.provider] || r.provider || '')}</span>` : '';
   const localTag = r => isLocal(r) ? '<span class="r-local">LOCAL</span>' : '';
+  const fixedTag = r => fixedButtons(r) ? '<span class="r-local r-fixed" title="Fixed buttons"><span class="r-fixed-word">FIXED</span>*</span>' : '';
 
   const winGrid = scale.ticks.slice(1);
   const insideAt = sort === 'turns' ? 82 : 76;
@@ -775,7 +783,7 @@ function renderShareFrame(data) {
     const titleStr = `${modelName(r)}: beat ${boss} in ${fmtNum(r.turns_used)} turns · ${estPlain(r)}${priceText(r)} · ${fmtTime(playTime(r))}`;
     return `<button type="button" class="chart-row ${rm.rank === 1 ? 'is-first' : ''}" data-uid="${esc(r.uid)}" title="${esc(titleStr)}" aria-label="Rank ${rm.label}, ${esc(modelName(r))}, beat ${boss}, ${esc(metricPlain)}, open details">
       <span class="r-rank">${esc(rm.label)}</span>
-      <span class="r-name"><span class="r-name-text">${esc(modelName(r))}</span>${viaTag(r)}${localTag(r)}</span>
+      <span class="r-name"><span class="r-name-text">${esc(modelName(r))}</span>${viaTag(r)}${localTag(r)}${fixedTag(r)}</span>
       <span class="r-plot">${winGrid.map(g => `<span class="r-grid" style="left:${(g / scale.max * 100).toFixed(2)}%"></span>`).join('')}<span class="r-rail"></span>${missing ? '' : `<span class="r-bar" style="width:${pct.toFixed(2)}%"></span>`}<span class="r-val ${missing ? 'is-none' : inside ? 'is-inside' : ''}" style="${missing ? '' : `left:${inside ? pct.toFixed(2) + '%' : `max(4px, ${pct.toFixed(2)}%)`}`}">${valHtml}</span><span class="r-caret">${ICO_CHEV}</span></span>
       ${rightCellHtml}
     </button>`;
@@ -813,7 +821,7 @@ function renderShareFrame(data) {
     const titleDetail = `${milestoneLabel(r)}${finite(ft) ? ' · turn ' + fmtNum(ft) : ''} · ${estPlain(r)}${priceText(r)} · ${fmtTime(playTime(r))}`;
     return `<button type="button" class="chart-row" data-uid="${esc(r.uid)}" title="${esc(modelName(r))}: ${esc(titleDetail)}" aria-label="Rank ${rm.label}, ${esc(modelName(r))}, ${esc(stopLabel(r))}, open details">
       <span class="r-rank">${esc(rm.label)}</span>
-      <span class="r-name"><span class="r-name-text">${esc(modelName(r))}</span>${viaTag(r)}${localTag(r)}</span>
+      <span class="r-name"><span class="r-name-text">${esc(modelName(r))}</span>${viaTag(r)}${localTag(r)}${fixedTag(r)}</span>
       <span class="r-plot">${game.stops.map(([s]) => `<span class="r-grid" style="left:${stopX(s)}%"></span>`).join('')}${none ? '' : `<span class="r-bar short" style="width:${pct.toFixed(2)}%"></span>`}<span class="r-val ${none ? 'is-none' : ''}" style="left:${pct.toFixed(2)}%">${esc(stopLabel(r))}${metricNote}</span><span class="r-caret">${ICO_CHEV}</span></span>
     </button>`;
   }).join('');
@@ -913,6 +921,7 @@ function renderCardGrid(data, announce = false) {
             <div class="t-provider">
               <span class="t-badge ${isLocal(run) ? 'local' : 'api'}">${isLocal(run) ? 'LOCAL' : 'API'}</span>
               ${categoryOf(run) === 'rvb' ? '<span class="t-badge rvb">RVB</span>' : ''}
+              ${fixedButtons(run) ? '<span class="t-badge rvb">FIXED BUTTONS</span>' : ''}
               <span>${esc(via || '')}</span>
             </div>
           </div>
@@ -1212,7 +1221,8 @@ async function buildShareCanvas(snap = boardSnapshot()) {
       const mName = modelName(r);
       const isLoc = isLocal(r);
       const viaStr = nameCounts[mName] > 1 ? (VIA_LABELS[r.provider] || r.provider || '') : '';
-      const extraW = (isLoc ? 50 : 0) + (viaStr ? 76 : 0) + 12;
+      const isFixed = fixedButtons(r);
+      const extraW = (isLoc ? 50 : 0) + (viaStr ? 76 : 0) + (isFixed ? 92 : 0) + 12;
       ctx.fillStyle = '#1b1915';
       ctx.font = `${isFirst ? '700' : '600'} ${winnersOnly ? 16 : 14}px "Space Grotesk", system-ui, sans-serif`;
       const dispName = truncateText(ctx, mName, nameW - extraW);
@@ -1228,6 +1238,13 @@ async function buildShareCanvas(snap = boardSnapshot()) {
         roundRectPath(ctx, cursorX + 7, ry + rowH * 0.5 - 7.5, 40, 14.5, 2.5); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#1b1915'; ctx.font = '700 9px "IBM Plex Mono", monospace';
         ctx.fillText('LOCAL', cursorX + 11.5, ry + rowH * 0.5 + 3.5);
+        cursorX += 46;
+      }
+      if (isFixed) {
+        ctx.fillStyle = '#fcf3d1'; ctx.strokeStyle = '#1b1915'; ctx.lineWidth = 1.2;
+        roundRectPath(ctx, cursorX + 7, ry + rowH * 0.5 - 7.5, 80, 14.5, 2.5); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#1b1915'; ctx.font = '700 9px "IBM Plex Mono", monospace';
+        ctx.fillText('FIXED BUTTONS', cursorX + 11.5, ry + rowH * 0.5 + 3.5);
       }
 
       const winVal = sort === 'cost' ? runCost(r) : sort === 'time' ? runTime(r) : r.turns_used;
@@ -1349,7 +1366,9 @@ async function buildShareCanvas(snap = boardSnapshot()) {
   drawSwatch('#dfa922', sm.legWinCanvas(boss));
   if (!winnersOnly) drawSwatch('#437f52', sm.legShort);
   ctx.fillStyle = '#635a4b'; ctx.font = '500 11px "IBM Plex Mono", monospace';
-  const line2 = winnersOnly
+  const line2 = ranked.some(fixedButtons)
+    ? "FIXED BUTTONS = played after a button bug was fixed. Turns don't compare directly with older runs."
+    : winnersOnly
     ? `${short.length} more ran out · ≈ estimated / API-equiv · — price N/A · Billions of parameters vs. one old man.`
     : `≈ estimated / API-equiv · — pricing unavailable · Billions of parameters vs. one old man.`;
   ctx.fillText(line2, innerX, fy + 40);

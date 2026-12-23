@@ -19,9 +19,10 @@ FRLG_FLOOR = 2
 # Each category has its own prompt namespace and floor, and ranks only against itself.
 CATEGORIES = {"tab": (r"v(\d+)", HARNESS_FLOOR), "rvb": (r"rvb(\d+)", RVB_FLOOR),
               "frlg-tab": (r"frlg-tab(\d+)", FRLG_FLOOR)}
-# FireRed harness 3 fixed the dialog button, which changes how many turns a battle takes. The
-# prompt version did not move, so pin the harness the ranked runs share.
-HARNESS_VERSION = {"frlg-tab": 2}
+# FireRed harness 3 fixed the dialog button, which changes how many turns a battle takes. Both
+# versions are listed, and the page tags harness 3 runs "fixed buttons" because the turn counts do
+# not compare directly. Any other version stays off until someone decides how to show it.
+HARNESS_VERSIONS = {"frlg-tab": {2, 3}}
 # Only runs that reached the end of the game or the end of the budget are results. Smoke tests,
 # Ctrl-C'd runs and provider outages write partial summaries and stay off the board.
 FINISHED = {"budget", "beat_brock", "beat_misty"}
@@ -85,7 +86,8 @@ def main(root=None):
         if version < CATEGORIES[category(run)][1]:
             legacy += 1
             continue
-        if run.get("harness_version") != HARNESS_VERSION.get(category(run), run.get("harness_version")):
+        allowed = HARNESS_VERSIONS.get(category(run))
+        if allowed and run.get("harness_version") not in allowed:
             other_harness += 1
             continue
         if not finished(run):
