@@ -54,9 +54,12 @@
     "seconds": 0.0
   },
   "cost_usd": 19.9164784,
-  "youtube_url": null,
+  "youtube_url": "https://youtu.be/NHBr-d9jz8g",
   "timestamp": "20261223_035135",
-  "blackouts": [],
+  "blackouts": [
+    234,
+    254
+  ],
   "milestones": [
     {
       "key": "left_house",
