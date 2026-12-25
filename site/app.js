@@ -360,7 +360,7 @@ const pct = v => finite(v) ? tenth(v) + '%' : '—';
 const whole = v => fmtNum(finite(v) ? Math.round(v) : null);
 const turnsText = v => finite(v) ? `${fmtNum(v)} turn${v === 1 ? '' : 's'}` : '—';
 const PLAY_STATS = [
-  ['Wall bumps', 'Direction presses outside battles and menus that neither moved nor turned the player', s => s.bump_pct, pct],
+  ['Wall bumps', 'Direction presses outside battles, menus and text boxes that neither moved nor turned the player', s => s.bump_pct, pct],
   ['Longest lost stretch', 'Most turns in a row without reaching a new tile, not counting battles, menus and dialog', s => s.lost_turns, turnsText],
   ['Button presses', 'Every press, including the ones TAB\'s text-skip macro makes', s => s.presses, whole],
   ['Battles', 'Unbroken stretches of turns spent in battle', s => s.fights, whole],
@@ -378,7 +378,7 @@ function playStats(run) {
   return `<section class="other-mode play-stats" aria-label="How it played">
     <h4>How it played</h4>
     <table class="om-table"><thead><tr><th>Starter: ${esc(textVal(own.starter))}</th><th>This run</th><th>${categoryShort[cat]} median</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="om-note">A wall bump is a direction press that neither moved nor turned the player. A lost stretch is turns in a row without reaching new ground. Medians cover every ranked ${categoryShort[cat]} run.</p>
+    <p class="om-note">A wall bump is a direction press that neither moved nor turned the player. A lost stretch is turns in a row without reaching new ground. Medians are across ranked ${categoryShort[cat]} runs.</p>
   </section>`;
 }
 function runMap(run, rungs) {
@@ -1686,7 +1686,7 @@ function renderCompare() {
 
     ${pressed.length ? `<div class="cmp-block">
       <div class="cmp-head"><div><p class="cmp-kicker">Pokémon Red / button presses</p><h2>Presses to beat Brock</h2>
-        <p class="cmp-sub">The same runs counted in button presses, including the ones TAB's text-skip macro makes. ${fewer} of ${pressed.length} models needed fewer presses in RVB.</p></div></div>
+        <p class="cmp-sub">Counted in button presses, including the ones TAB's text-skip macro makes. ${fewer} of ${pressed.length} models used fewer presses in RVB.</p></div></div>
       <div class="cmp-legend"><span>${MARK.tab}<b>TAB</b> Tool assisted</span><span>${MARK.rvb}<b>RVB</b> Raw vision + buttons</span><span class="cmp-sort">Sorted by press gap</span></div>
       <div class="cmp-table">
         ${gapAxis(pressMax)}

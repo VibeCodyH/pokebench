@@ -28,7 +28,8 @@ WALKS = {f"{prefix}{way}" for prefix in ("", "walk_") for way in ("up", "down", 
 # Replies that arrived but could not be played: the model's own doing. Everything else that fails a
 # call (rate limits, timeouts, outages, content filters) is the provider's.
 UNUSABLE = ("finish_reason=length", "valid JSON plan", "presses; the limit is", "outside the allowed set",
-            "must be a list", "no complete plan: max_tokens")
+            "must be a list", "must be a JSON object", "no complete plan: max_tokens", "JSON plan: MAX_TOKENS",
+            "unexpected output")
 MON = re.compile(r"\(([^()]+)\) L(\d+) HP \d+/\d+")
 
 
@@ -49,7 +50,7 @@ def play_stats(rows):
     turns = unusable = provider = presses = walks = bumps = 0
     battle_turns = lost = lost_from = since_new = 0
     seconds, fights, tiles = [], [], set()
-    starter, fighting, last_new = None, False, 0
+    starter, fighting, last_new, was_ui = None, False, 0, False
     for row in rows:
         if row.get("turn_not_counted") or row.get("model_error"):
             if any(text in str(row.get("model_error")) for text in UNUSABLE):
@@ -67,7 +68,8 @@ def play_stats(rows):
             starter = mon.group(1)
 
         # A fight is an unbroken run of turns that start or end in battle.
-        was, still = "in_battle: True" in before, "in_battle: True" in after
+        was = "in_battle: True" in before
+        still = "in_battle: True" in after if after else was  # no state after a failed action
         if was or still:
             battle_turns += 1
             if not (fighting and was):
@@ -75,7 +77,8 @@ def play_stats(rows):
             fights[-1] += 1
         fighting = still
 
-        new_tile = False
+        new_tile, roaming = False, not steps and bool(row.get("map_loaded")) and not (
+            was or row.get("dialog_open") or row.get("menu_open"))
         for step in steps:
             a, b = step.get("before") or {}, step.get("after") or {}
             if not (a.get("loaded") and b.get("loaded")):
@@ -84,13 +87,18 @@ def play_stats(rows):
             if spot not in tiles:
                 tiles.add(spot)
                 new_tile = True
-            if step.get("action") in WALKS and not (a.get("ui") or b.get("ui") or was or still):
+            # The game eats the first press while a battle, menu or text box is still closing.
+            eaten, was_ui = was_ui, bool(a.get("ui") or b.get("ui"))
+            if was_ui:
+                continue
+            roaming = True
+            if step.get("action") in WALKS and not eaten:
                 walks += 1
                 # Turning on the spot is not a bump: the press did something.
                 bumps += all(a.get(k) == b.get(k) for k in ("map_id", "pos", "facing"))
         if new_tile:
             since_new, last_new = 0, turn
-        elif not (was or still or row.get("dialog_open") or row.get("menu_open")):
+        elif roaming:
             since_new += 1
             if since_new > lost:
                 lost, lost_from = since_new, last_new
