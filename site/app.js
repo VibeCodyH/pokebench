@@ -378,7 +378,7 @@ function playStats(run) {
   return `<section class="other-mode play-stats" aria-label="How it played">
     <h4>How it played</h4>
     <table class="om-table"><thead><tr><th>Starter: ${esc(textVal(own.starter))}</th><th>This run</th><th>${categoryShort[cat]} median</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="om-note">A wall bump is a direction press that moved nothing. A lost stretch is turns in a row without reaching new ground. Medians cover every ranked ${categoryShort[cat]} run.</p>
+    <p class="om-note">A wall bump is a direction press that neither moved nor turned the player. A lost stretch is turns in a row without reaching new ground. Medians cover every ranked ${categoryShort[cat]} run.</p>
   </section>`;
 }
 function runMap(run, rungs) {

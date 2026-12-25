@@ -64,7 +64,8 @@ Each run writes its own directory under `runs/`, holding `summary.json` (the sco
 each was hit, tokens, wall time, prompt and harness SHAs) and `log.jsonl` (every turn: the exact prompt she
 saw, her thinking, her plan, what each button did, the words on screen). Every field is spelled out in
 [docs/log-format.md](docs/log-format.md). `python site/build_runs.py` folds every `summary.json` into
-`site/runs.json` for the leaderboard.
+`site/runs.json` for the leaderboard. After adding a Pokémon Red run, `python site/build_stats.py` reads its
+log and adds its line to `site/run_stats.json` (wall bumps, battles, presses). Commit that file with the run.
 
 ### Docker instead
 
