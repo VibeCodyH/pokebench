@@ -354,6 +354,33 @@ function modalStats(run) {
     <div><dt>TIME</dt><dd ${timeNote ? `title="${esc(timeNote)}"` : ''}>${fmtTime(playTime(run))}</dd></div>
   </dl>`;
 }
+/* Play stats worked out from the run's log (site/build_stats.py), next to the middle run in the same mode. */
+const tenth = v => Math.round(v * 10) / 10;   // a median of an even count lands between two runs
+const pct = v => finite(v) ? tenth(v) + '%' : '—';
+const whole = v => fmtNum(finite(v) ? Math.round(v) : null);
+const turnsText = v => finite(v) ? `${fmtNum(v)} turn${v === 1 ? '' : 's'}` : '—';
+const PLAY_STATS = [
+  ['Wall bumps', 'Direction presses outside battles, menus and text boxes that neither moved nor turned the player', s => s.bump_pct, pct],
+  ['Longest lost stretch', 'Most turns in a row without reaching a new tile, not counting battles, menus and dialog', s => s.lost_turns, turnsText],
+  ['Button presses', 'Every press, including the ones TAB\'s text-skip macro makes', s => s.presses, whole],
+  ['Battles', 'Unbroken stretches of turns spent in battle', s => s.fights, whole],
+  ['Turns per battle', 'The middle battle of the run', s => s.fight_turns, turnsText],
+  ['Turns spent in battle', '', s => s.battle_pct, pct],
+  ['Time per turn', 'The middle turn: how long the model took to answer', s => s.turn_s, v => finite(v) ? tenth(v) + 's' : '—'],
+  ['Unusable replies', 'Answers cut off, not valid JSON, or asking for moves that are not allowed. Retried without using a turn', s => s.unusable_replies, whole],
+  ['Provider errors', 'Rate limits, timeouts, outages and content filters. Retried without using a turn', s => s.provider_errors, whole]
+];
+function playStats(run) {
+  if (gameOf(run) !== redGame) return '';
+  const own = run.stats || {}, cat = categoryOf(run);
+  const peers = state.runs.filter(r => categoryOf(r) === cat && r.stats).map(r => r.stats);
+  const rows = PLAY_STATS.map(([label, note, get, show]) => `<tr><td>${note ? `<abbr title="${esc(note)}">${label}</abbr>` : label}</td><td>${show(get(own))}</td><td>${show(medianOf(peers.map(get).filter(finite)))}</td></tr>`).join('');
+  return `<section class="other-mode play-stats" aria-label="How it played">
+    <h4>How it played</h4>
+    <table class="om-table"><thead><tr><th>Starter: ${esc(textVal(own.starter))}</th><th>This run</th><th>${categoryShort[cat]} median</th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="om-note">A wall bump is a direction press that neither moved nor turned the player. A lost stretch is turns in a row without reaching new ground. Medians are across ranked ${categoryShort[cat]} runs.</p>
+  </section>`;
+}
 function runMap(run, rungs) {
   const { map, boss } = gameOf(run);
   const pins = map.points.map(([x,y], i) => {
@@ -405,6 +432,7 @@ function modalCardMarkup(run) {
           </div>
           <p class="furthest"><b>${Math.max(0, run.furthest_index + 1)}/${rungs.length}</b> ${esc(milestoneLabel(run))}</p>
           ${modalStats(run)}
+          ${playStats(run)}
           ${otherModeBlock(run)}
           ${facts([['Prompt', run.prompt_version], ['Route', run.execution_route], ['Run date', formatDay(runDay(run))]])}
           ${fixedButtons(run) ? `<p class="run-caveat"><b>FIXED BUTTONS</b> Played after a fix for a bug that ate some button presses. Older FireRed runs had the bug, so turn counts don't compare directly.</p>` : ''}
@@ -1593,7 +1621,7 @@ function otherModeBlock(run) {
     <h4>Same model, other mode</h4>
     <p class="om-result">${MARK[oc]}<b>${categoryShort[oc]}</b> ${esc(w.stop)} <span>${esc(w.turn)}</span></p>
     <table class="om-table"><thead><tr><th>Milestone · turn reached</th><th>${MARK[c]}${categoryShort[c]}</th><th>${MARK[oc]}${categoryShort[oc]}</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="om-note">RVB has no text-skip macro, so dialog and battle text take more presses. Turn gaps are mostly text boxes, not skill.</p>
+    <p class="om-note">RVB has no text-skip macro, so reading text costs it more turns. Button presses count that text in both modes.</p>
     <button type="button" class="modal-btn secondary" data-uid="${esc(o.uid)}" data-swap-run>Open the ${categoryShort[oc]} run</button>
   </section>`;
 }
@@ -1604,12 +1632,12 @@ function renderCompare() {
   const dual = pairs.filter(p => isWon(p.tab) && isWon(p.rvb)).sort((a, b) => (b.rvb.turns_used - b.tab.turns_used) - (a.rvb.turns_used - a.tab.turns_used));
   const rest = pairs.filter(p => !(isWon(p.tab) && isWon(p.rvb)))
     .sort((a, b) => Math.max(b.tab.furthest_index, b.rvb.furthest_index) - Math.max(a.tab.furthest_index, a.rvb.furthest_index) || a.name.localeCompare(b.name));
-  const x = t => `${Math.min(100, (t / 1000) * 100)}%`;
   const fasterRvb = dual.filter(p => p.rvb.turns_used < p.tab.turns_used).map(p => p.name);
 
-  const dumb = dual.map(p => {
-    const t = p.tab.turns_used, v = p.rvb.turns_used, gap = v - t, close = Math.abs(gap) < 40;
-    return `<button type="button" class="cmp-row" data-uid="${esc(p.tab.uid)}" aria-label="${esc(p.name)}: TAB ${fmtNum(t)} turns, RVB ${fmtNum(v)} turns. Open the TAB run">
+  const gapRows = (list, get, unit, max) => list.map(p => {
+    const x = n => `${Math.min(100, (n / max) * 100)}%`;
+    const t = get(p.tab), v = get(p.rvb), gap = v - t, close = Math.abs(gap) < max * 0.04;
+    return `<button type="button" class="cmp-row" data-uid="${esc(p.tab.uid)}" aria-label="${esc(p.name)}: TAB ${fmtNum(t)} ${unit}, RVB ${fmtNum(v)} ${unit}. Open the TAB run">
       <span class="cmp-name">${esc(p.name)}</span>
       <span class="cmp-track">
         <span class="cmp-link" style="left:${x(Math.min(t, v))};width:calc(${x(Math.abs(gap))})"></span>
@@ -1620,6 +1648,12 @@ function renderCompare() {
       <span class="cmp-num cmp-gap">${gap > 0 ? '+' : gap < 0 ? '−' : ''}${fmtNum(Math.abs(gap))}</span>
     </button>`;
   }).join('');
+  const gapAxis = max => `<div class="cmp-row cmp-axis"><span class="cmp-name">Model</span><span class="cmp-track">${[0, 1, 2, 3, 4].map(q => `<span class="cmp-tick" style="left:${q * 25}%">${fmtNum(max / 4 * q)}</span>`).join('')}</span><span class="cmp-num">TAB</span><span class="cmp-num">RVB</span><span class="cmp-num">RVB − TAB</span></div>`;
+  const presses = r => r.stats?.presses;
+  const pressed = dual.filter(p => finite(presses(p.tab)) && finite(presses(p.rvb)))
+    .sort((a, b) => (presses(b.rvb) - presses(b.tab)) - (presses(a.rvb) - presses(a.tab)));
+  const pressMax = Math.max(1000, Math.ceil(Math.max(0, ...pressed.flatMap(p => [presses(p.tab), presses(p.rvb)])) / 2000) * 2000);
+  const fewer = pressed.filter(p => presses(p.rvb) < presses(p.tab)).length;
 
   const cols = [{ label: 'No milestone', short: 'None' }, ...milestoneList.map(m => ({ label: m.label, short: m.tick }))];
   const col = r => r.furthest_index + 1;   // 0 = no milestone
@@ -1644,11 +1678,22 @@ function renderCompare() {
       </div>
       <div class="cmp-legend"><span>${MARK.tab}<b>TAB</b> Tool assisted</span><span>${MARK.rvb}<b>RVB</b> Raw vision + buttons</span><span class="cmp-sort">Sorted by turn gap</span></div>
       <div class="cmp-table">
-        <div class="cmp-row cmp-axis"><span class="cmp-name">Model</span><span class="cmp-track">${[0, 250, 500, 750, 1000].map(v => `<span class="cmp-tick" style="left:${x(v)}">${fmtNum(v)}</span>`).join('')}</span><span class="cmp-num">TAB</span><span class="cmp-num">RVB</span><span class="cmp-num">RVB − TAB</span></div>
-        ${dumb}
+        ${gapAxis(1000)}
+        ${gapRows(dual, r => r.turns_used, 'turns', 1000)}
       </div>
-      <p class="cmp-note">${fasterRvb.length ? `<b>${esc(fasterRvb.join(' and '))}</b> beat Brock faster with only the screen. ` : ''}RVB has no text-skip macro, so most of a gap is dialog and battle text, not skill.</p>
+      <p class="cmp-note">${fasterRvb.length ? `<b>${esc(fasterRvb.join(' and '))}</b> beat Brock faster with only the screen. ` : ''}RVB has no text-skip macro, so reading text costs it more turns.</p>
     </div>
+
+    ${pressed.length ? `<div class="cmp-block">
+      <div class="cmp-head"><div><p class="cmp-kicker">Pokémon Red / button presses</p><h2>Presses to beat Brock</h2>
+        <p class="cmp-sub">Counted in button presses, including the ones TAB's text-skip macro makes. ${fewer} of ${pressed.length} models used fewer presses in RVB.</p></div></div>
+      <div class="cmp-legend"><span>${MARK.tab}<b>TAB</b> Tool assisted</span><span>${MARK.rvb}<b>RVB</b> Raw vision + buttons</span><span class="cmp-sort">Sorted by press gap</span></div>
+      <div class="cmp-table">
+        ${gapAxis(pressMax)}
+        ${gapRows(pressed, presses, 'presses', pressMax)}
+      </div>
+      <p class="cmp-note">The macro keeps pressing A until a text box closes, so TAB counts can include presses a player would not need.</p>
+    </div>` : ''}
 
     <div class="cmp-block">
       <div class="cmp-head"><div><p class="cmp-kicker">Kanto / checkpoint comparison</p><h2>Where did each run stop?</h2>

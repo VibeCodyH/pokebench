@@ -106,6 +106,12 @@ def main(root=None):
                 return milestone["turn"]
         return run["turns_used"]
 
+    # Play stats worked out from the logs by build_stats.py. A run without them shows dashes.
+    stats_file = root / "site" / "run_stats.json"
+    stats = json.loads(stats_file.read_text(encoding="utf-8")) if stats_file.exists() else {}
+    for run in runs:
+        run["stats"] = stats.get(run.get("run_id"))
+
     order = list(CATEGORIES)
     runs.sort(key=lambda run: (order.index(run["category"]), -run["furthest_index"], furthest_turn(run)))
     output = root / "site" / "runs.json"
