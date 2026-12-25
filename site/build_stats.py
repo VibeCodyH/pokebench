@@ -29,7 +29,7 @@ WALKS = {f"{prefix}{way}" for prefix in ("", "walk_") for way in ("up", "down", 
 # call (rate limits, timeouts, outages, content filters) is the provider's.
 UNUSABLE = ("finish_reason=length", "valid JSON plan", "presses; the limit is", "outside the allowed set",
             "must be a list", "must be a JSON object", "no complete plan: max_tokens", "JSON plan: MAX_TOKENS",
-            "unexpected output")
+            "unexpected output", "returned no choice")
 MON = re.compile(r"\(([^()]+)\) L(\d+) HP \d+/\d+")
 
 
@@ -44,6 +44,15 @@ def presses_in(steps):
         elif not str(step.get("action", "")).startswith("wait_"):
             total += 1
     return total
+
+
+def scene(state):
+    """(first Pokémon's species, in battle) from a logged state: text from run_benchmark.py, a dict from qwen_red.py."""
+    if isinstance(state, dict):
+        species = next((m.get("species") for m in state.get("party") or [] if m.get("level")), None)
+        return species, bool((state.get("battle") or {}).get("in_battle"))
+    mon = MON.search(state or "")
+    return mon and mon.group(1), "in_battle: True" in (state or "")
 
 
 def play_stats(rows):
@@ -63,13 +72,11 @@ def play_stats(rows):
         presses += presses_in(steps)
         if isinstance(row.get("model_s"), (int, float)):
             seconds.append(row["model_s"])
-        before, after = row.get("state") or "", row.get("state_after") or ""
-        if starter is None and (mon := MON.search(after) or MON.search(before)):
-            starter = mon.group(1)
+        (had, was), (has, still) = scene(row.get("state")), scene(row.get("state_after"))
+        starter = starter or had or has
 
         # A fight is an unbroken run of turns that start or end in battle.
-        was = "in_battle: True" in before
-        still = "in_battle: True" in after if after else was  # no state after a failed action
+        still = still if row.get("state_after") else was  # no state after a failed action
         if was or still:
             battle_turns += 1
             if not (fighting and was):
@@ -87,15 +94,16 @@ def play_stats(rows):
             if spot not in tiles:
                 tiles.add(spot)
                 new_tile = True
-            # The game eats the first press while a battle, menu or text box is still closing.
+            # The game can eat the first press while a battle, menu or text box is still closing.
             eaten, was_ui = was_ui, bool(a.get("ui") or b.get("ui"))
             if was_ui:
                 continue
             roaming = True
-            if step.get("action") in WALKS and not eaten:
+            # Turning on the spot is not a bump: the press did something.
+            nothing = all(a.get(k) == b.get(k) for k in ("map_id", "pos", "facing"))
+            if step.get("action") in WALKS and not (nothing and eaten):
                 walks += 1
-                # Turning on the spot is not a bump: the press did something.
-                bumps += all(a.get(k) == b.get(k) for k in ("map_id", "pos", "facing"))
+                bumps += nothing
         if new_tile:
             since_new, last_new = 0, turn
         elif roaming:
@@ -137,6 +145,8 @@ def work(job):
     stats = play_stats(read_log(Path(logs) / run["run_id"]))
     check(run, stats)
     del stats["turns"]  # already in the summary
+    if run.get("presses_exact") is False:  # some presses went unrecorded, so the total is unknown
+        stats["presses"] = None
     return run["run_id"], stats
 
 
