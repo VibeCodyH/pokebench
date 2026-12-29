@@ -158,7 +158,7 @@ def main():
     args = parser.parse_args()
     output = root / "site" / "run_stats.json"
     saved = json.loads(output.read_text(encoding="utf-8")) if output.exists() else {}
-    build_runs.main(root)
+    build_runs.main(root, require_stats=False)
     ranked = [r for r in json.loads((root / "site" / "runs.json").read_text(encoding="utf-8")) if r["category"] in RED]
     todo = [r for r in ranked if args.all or r["run_id"] not in saved]
     with ProcessPoolExecutor(2) as pool:

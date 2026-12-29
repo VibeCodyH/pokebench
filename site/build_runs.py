@@ -26,6 +26,8 @@ HARNESS_VERSIONS = {"frlg-tab": {2, 3}}
 # Only runs that reached the end of the game or the end of the budget are results. Smoke tests,
 # Ctrl-C'd runs and provider outages write partial summaries and stay off the board.
 FINISHED = {"budget", "beat_brock", "beat_misty"}
+# Play stats are computed from Red logs by build_stats.py. FireRed logs are left out of that file.
+RED = {"tab", "rvb"}
 
 
 def finished(run):
@@ -49,7 +51,12 @@ def prompt_number(run):
     return int(match.group(1)) if match else None
 
 
-def main(root=None):
+def log_present(root, run_id):
+    folder = Path(root) / "runs" / str(run_id)
+    return (folder / "log.jsonl").exists() or (folder / "log.jsonl.gz").exists()
+
+
+def main(root=None, require_stats=True):
     root = Path(root) if root else Path(__file__).resolve().parent.parent
     runs = []
     legacy = unfinished = calibration = mismatched = other_harness = 0
@@ -106,11 +113,21 @@ def main(root=None):
                 return milestone["turn"]
         return run["turns_used"]
 
-    # Play stats worked out from the logs by build_stats.py. A run without them shows dashes.
+    # Play stats worked out from the logs by build_stats.py. A ranked Red run whose log is
+    # committed must have a stats line; otherwise the popup would show dashes.
     stats_file = root / "site" / "run_stats.json"
     stats = json.loads(stats_file.read_text(encoding="utf-8")) if stats_file.exists() else {}
+    missing_stats = []
     for run in runs:
         run["stats"] = stats.get(run.get("run_id"))
+        if (require_stats and run["category"] in RED and run["stats"] is None
+                and log_present(root, run.get("run_id"))):
+            missing_stats.append(run.get("run_id"))
+    if missing_stats:
+        listed = ", ".join(missing_stats)
+        raise SystemExit(
+            f"ranked Red runs missing play stats: {listed}. "
+            "Run python3 site/build_stats.py and commit site/run_stats.json.")
 
     order = list(CATEGORIES)
     runs.sort(key=lambda run: (order.index(run["category"]), -run["furthest_index"], furthest_turn(run)))
