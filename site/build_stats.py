@@ -24,6 +24,12 @@ from statistics import median
 import build_runs
 
 RED = {"tab", "rvb"}
+
+
+def pending(ranked, saved, recompute_all=False):
+    return [r for r in ranked if recompute_all or saved.get(r["run_id"]) is None]
+
+
 WALKS = {f"{prefix}{way}" for prefix in ("", "walk_") for way in ("up", "down", "left", "right")}
 # Replies that arrived but could not be played: the model's own doing. Everything else that fails a
 # call (rate limits, timeouts, outages, content filters) is the provider's.
@@ -160,7 +166,7 @@ def main():
     saved = json.loads(output.read_text(encoding="utf-8")) if output.exists() else {}
     build_runs.main(root, require_stats=False)
     ranked = [r for r in json.loads((root / "site" / "runs.json").read_text(encoding="utf-8")) if r["category"] in RED]
-    todo = [r for r in ranked if args.all or r["run_id"] not in saved]
+    todo = pending(ranked, saved, args.all)
     with ProcessPoolExecutor(2) as pool:
         saved.update(pool.map(work, [(str(args.logs), r) for r in todo]))
     keep = {r["run_id"] for r in ranked}
