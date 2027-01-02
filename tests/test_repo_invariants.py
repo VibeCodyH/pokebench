@@ -134,6 +134,7 @@ class RepoInvariantTests(unittest.TestCase):
                 "QWENCLOUD_BASE_URL": "https://example.invalid/v1",
                 "TENCENT_API_KEY": "k",
                 "TENCENT_BASE_URL": "https://example.invalid/v1",
+                "OPENCODE_GO_API_KEY": "k",
                 "POKEBENCH_CHATGPT_AUTH_DIR": tmp,
                 "POKEBENCH_CHATGPT_PROFILE": "test",
                 "POKEBENCH_XAI_AUTH_DIR": tmp,
