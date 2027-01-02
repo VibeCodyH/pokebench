@@ -41,8 +41,9 @@ def validate_receipt(summary: dict, label: str = "<summary>") -> list[str]:
         errors.append(f"{label}: invalid category {summary.get('category')!r}")
 
     furthest = summary.get("furthest_index")
-    if type(furthest) is not int or not (-1 <= furthest <= 9):
-        errors.append(f"{label}: furthest_index must be an int in -1..9, got {furthest!r}")
+    max_furthest = 11 if cat == "frlg-tab" else 9
+    if type(furthest) is not int or not (-1 <= furthest <= max_furthest):
+        errors.append(f"{label}: furthest_index must be an int in -1..{max_furthest}, got {furthest!r}")
 
     turns = summary.get("turns_used")
     budget = summary.get("budget_turns")
@@ -82,6 +83,8 @@ class CommittedReceiptsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             temp_root = Path(tmp)
             (temp_root / "runs").symlink_to(ROOT / "runs")
+            (temp_root / "site").mkdir()
+            (temp_root / "site" / "run_stats.json").symlink_to(ROOT / "site" / "run_stats.json")
             stdout, stderr = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
                 build_runs.main(temp_root)
