@@ -164,6 +164,31 @@ class InputTests(unittest.TestCase):
         self.assertIn("stopped evolving", " ".join(self.do("a_until_dialog_end")[0]["text"]))
         self.assertEqual(self.party()[0], "IVYSAUR")
 
+    def test_item_use_settles_without_capping_and_ui_flags_match_screen(self):
+        self.load("misty-done.state")
+        self.do("a_until_dialog_end")
+        # Overworld: ui is False, menu_open is False.
+        self.assertFalse(self.L._pose()["ui"])
+        # Open Start menu -> Bag -> Potion -> USE -> Ivysaur (triggers _CB2_ITEM_USE 0x0811C6FC).
+        sb1, sb2 = self.emu.read_u32(0x03005008), self.emu.read_u32(0x0300500C)
+        key = self.emu.read_u32(sb2 + 0xF20) & 0xFFFF
+        self.emu.write_u16(0x02024284 + 0x56, 15)
+        self.emu.write_u16(sb1 + 0x310, 13)
+        self.emu.write_u16(sb1 + 0x312, 5 ^ key)
+        self.emu.tick(2)
+        self.do("press_start")
+        self.assertTrue(self.L._pose()["ui"])
+        self.do("press_a", "press_a", "press_a")
+        self.assertTrue(self.L._pose()["ui"])
+        self.do("press_a")
+        self.assertEqual(self.L._last_settle.get("busy_reason"), "cleared")
+        self.do("press_a")
+        self.assertEqual(self.emu.read_u32(0x030030F4) & ~1, 0x0811EBA0)  # returned cleanly to Party screen
+
+    def test_battle_pose_marks_ui_open(self):
+        self.to_wild_battle()
+        self.assertTrue(self.L._pose()["ui"])
+
 
 @unittest.skipUnless(ROM and STATES, "needs FRLG_ROM and FRLG_STATES")
 class RedirectedDoorTests(InputTests):
@@ -171,7 +196,8 @@ class RedirectedDoorTests(InputTests):
     def leave_gym(self, warp, num, group, *then):
         import tempfile
         global ROM
-        rom = bytearray(open(ROM, "rb").read())
+        with open(ROM, "rb") as rom_file:
+            rom = bytearray(rom_file.read())
         rom[0x3BA605:0x3BA608] = bytes((warp, num, group))
         real = ROM
         with tempfile.NamedTemporaryFile(suffix=".gba") as tmp:

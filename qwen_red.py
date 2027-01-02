@@ -165,7 +165,10 @@ def compact(state):
 
 
 def shrink_png(png_bytes: bytes) -> str:
-    im = Image.open(io.BytesIO(png_bytes)).convert("RGB").resize((480, 432), Image.NEAREST)
+    src = Image.open(io.BytesIO(png_bytes)).convert("RGB")
+    # Preserve native aspect ratio: 160x144 GB -> 480x432 (3x), 240x160 GBA -> 480x320 (2x).
+    target = (480, 320) if src.width * 2 == src.height * 3 else (480, 432)
+    im = src.resize(target, Image.NEAREST)
     buf = io.BytesIO(); im.save(buf, "PNG")
     return base64.b64encode(buf.getvalue()).decode()
 

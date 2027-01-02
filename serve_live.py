@@ -494,13 +494,18 @@ def _state_dict() -> dict:
     return state
 
 
+def _gba_ui_open() -> bool:
+    import frlg
+    return frlg.ui_open(S._emulator, S._reader.read_dialog() or {})
+
+
 def _pose() -> dict:
     """Sync helper for /action/traced — run via S._run_sync."""
     mi = S._reader.read_map_info()  # {"map_id","map_name"}
     pl = S._reader.read_player()  # {"position":{"y","x"}, "facing", ...}
     pos = pl.get("position") or {}
     return {"map_id": mi.get("map_id"), "map_name": mi.get("map_name"), "pos": [pos.get("x"), pos.get("y")], "facing": pl.get("facing"),
-            "ui": False if _GBA else _ui_open(), "loaded": _map_loaded()}
+            "ui": _gba_ui_open() if _GBA else _ui_open(), "loaded": _map_loaded()}
 
 
 @S.app.middleware("http")
@@ -634,8 +639,9 @@ async def stream_page():
 # Upstream's POST /event rebuilds each event from text/description/category only, so the turn tag and the
 # v2 intent headline that run_benchmark sends never reached the page (2026-11-20: Neon wrote an intent every
 # turn and the headline stayed empty). Replace the route with one that passes those two through as well.
-S.app.router.routes[:] = [r for r in S.app.router.routes
-                          if not (getattr(r, "path", None) == "/event" and "POST" in (getattr(r, "methods", None) or ()))]
+if hasattr(S.app, "router"):
+    S.app.router.routes[:] = [r for r in S.app.router.routes
+                              if not (getattr(r, "path", None) == "/event" and "POST" in (getattr(r, "methods", None) or ()))]
 
 
 @S.app.post("/event")
@@ -922,22 +928,26 @@ async def get_frame():
     S._ensure_emulator()
     if _GBA:
         async with _lock:
+            settle = await _settle_gba()
+
             def _build_gba():
+                import frlg
                 state = _state_dict()
                 b64 = base64.b64encode(S._get_screenshot_bytes()).decode("ascii")
                 dlg = state.get("dialog") or {}
                 in_battle = bool((state.get("battle") or {}).get("in_battle"))
+                menu_open = frlg.menu_open(S._emulator, dlg)
                 ascii_map = None
-                if not in_battle and _map_loaded():
+                if not in_battle and not menu_open and _map_loaded():
                     # FireRed's map comes back as frame["ascii"]; the state keeps no "collision" key, so the TAB
                     # runner's Red build_map returns None and falls through to this (frlg_collision.py).
                     import frlg_collision
                     col = frlg_collision.build_collision_grid(S._emulator)
                     ascii_map = None if col.get("error") else frlg_collision.render_ascii(col)
                 return {"state": state, "screenshot_b64": b64, "ascii": ascii_map, "screen_text": _gba_box_text(),
-                        "warps": [], "dialog_open": bool(dlg.get("active")), "menu_open": False,
+                        "warps": [], "dialog_open": bool(dlg.get("active")), "menu_open": menu_open,
                         "map_loaded": _map_loaded(), "in_battle": in_battle,
-                        "settle": "none"}
+                        "settle": settle}
             return await S._run_sync(_build_gba)
     async with _lock:
         # Test run 3 (2026-09-08): black or fading screenshots and pre-warp coordinates went to the model

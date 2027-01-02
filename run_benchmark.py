@@ -48,9 +48,16 @@ from qwen_red import (
 def whited_out(state, state_after, steps):
     """True when the party whited out this turn. Red halves the money (floor) and warps to the last Pokémon
     Center: no purchase does both. FireRed's penalty depends on level and badges instead, so there it is the
-    game's own "whited out" line, or losing money and changing map in a turn that began inside a battle."""
-    if any("whited out" in str(s.get("said") or "") for s in steps if isinstance(s, dict)):
-        return True
+    game's own "whited out" line (from either a plain press's `said` or `a_until_dialog_end`'s `dialog.text`),
+    or losing money and changing map in a turn that began inside a battle."""
+    for s in steps:
+        if not isinstance(s, dict):
+            continue
+        if "whited out" in str(s.get("said") or "").lower():
+            return True
+        dlg = s.get("dialog")
+        if isinstance(dlg, dict) and any("whited out" in str(line).lower() for line in (dlg.get("text") or ())):
+            return True
     before, after = ((s.get("player") or {}).get("money") for s in (state, state_after))
     maps = [(s.get("map") or {}).get("map_id") for s in (state, state_after)]
     if not (isinstance(before, int) and isinstance(after, int) and before > 0) or maps[0] == maps[1]:
@@ -172,8 +179,11 @@ def harness_fingerprint():
         blob = b""
         for name in ("milestones.py", "providers.py", "run_benchmark.py", "qwen_red.py", "serve_live.py", "categories.py"):
             blob += open(os.path.join(HERE, name), "rb").read()
-        # The subscription adapters are optional on a server; a missing copy must not null every run's sha.
-        for name in ("chatgpt_provider.py", "chatgpt_auth.py", "xai_auth.py"):
+        # The subscription adapters and FireRed harness modules are optional in older deployments;
+        # a missing copy must not null every run's sha.
+        for name in ("chatgpt_provider.py", "chatgpt_auth.py", "xai_auth.py",
+                     "frlg.py", "frlg_reader.py", "frlg_collision.py",
+                     "frlg_milestones.py", "frlg_mapnames.py", "frlg_tab.py"):
             if os.path.exists(os.path.join(HERE, name)):
                 blob += open(os.path.join(HERE, name), "rb").read()
         files_sha = hashlib.sha256(blob).hexdigest()[:16]

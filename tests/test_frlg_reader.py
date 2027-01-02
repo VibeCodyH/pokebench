@@ -1,5 +1,6 @@
 """Offline FireRed reader tests. Captures and the copyrighted ROM stay outside the repo."""
 import itertools
+import os
 import struct
 import unittest
 from functools import lru_cache
@@ -7,8 +8,8 @@ from pathlib import Path
 
 import frlg_reader as fr
 
-FIXTURES = Path("/home/cody/Projects/scratch/firered-scope/fixtures")
-ROM_FILE = Path("/run/media/cody/Seagate/PokeBench/Pokemon Fire Red.gba")
+FIXTURES = Path(os.environ.get("FRLG_FIXTURES") or "/home/cody/Projects/scratch/firered-scope/fixtures")
+ROM_FILE = Path(os.environ.get("FRLG_ROM") or "/run/media/cody/Seagate/PokeBench/Pokemon Fire Red.gba")
 CLOSED = {"active": False, "printing": False, "waiting_for_input": False, "text": None}
 SB1, SB2 = 0x0202552C, 0x02024588  # symbols gSaveBlock1 (171), gSaveBlock2 (169)
 
@@ -269,6 +270,13 @@ class MemoryTests(unittest.TestCase):
         self.put(fr.EWRAM + 2, "B", 3)
         self.printer(24, fr.BATTLE_TEXT + 5, 0, 0)
         self.assertEqual(self.reader.read_dialog(), dict(CLOSED, active=True, waiting_for_input=True, text="B"))
+        # Gym leader victory speeches (e.g. Brock's) expand past byte 300 on window 0 too.
+        self.put(fr.BATTLE_FLAGS, "I", 8)
+        self.printer(24, 0, 0, 0)
+        long_speech = b"\xBB" * 310 + b"\xFB" + b"\xBC\xBD\xFF"
+        self.put(fr.BATTLE_TEXT, f"{len(long_speech)}s", long_speech)
+        self.printer(0, fr.BATTLE_TEXT + 313, 1, 2)
+        self.assertEqual(self.reader.read_dialog(), dict(CLOSED, active=True, waiting_for_input=True, text="BC"))
 
     def test_bad_pointers_short_reads_and_garbage(self):
         for bad in (0, fr.ROM, fr.EWRAM + 0x3FFFC, fr.IWRAM, 0xFFFFFFFF):

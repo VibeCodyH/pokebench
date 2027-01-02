@@ -94,12 +94,22 @@ class FRLGEmulator(PyGBAEmulator):
             raw = f.read()
         if not self._gba.core.load_raw_state(mgba.core.ffi.new(f"unsigned char[{len(raw)}]", raw)):
             raise RuntimeError(f"mGBA load_raw_state failed: {path}")
+        # pygba caches full region byte copies in _mem_cache and only clears on tick();
+        # loading directly into mGBA's core leaves stale RAM cached until cleared here.
+        self._gba._mem_cache.clear()
+        if self._audio is not None:
+            self._audio.clear()
 
     def read_range(self, addr: int, size: int) -> bytes:
+        if size <= 0:
+            return b""
+        if (addr >> 24) == ((addr + size - 1) >> 24):
+            return bytes(self._gba.read_memory(addr, size))
         return bytes(self._gba.read_u8(addr + i) for i in range(size))
 
     def write_u16(self, addr: int, value: int) -> None:
         self._gba.core.memory.u16[addr] = value
+        self._gba._mem_cache.clear()
 
 
 # ---- is the game listening to buttons right now? (pokefirered.sym, BPRE rev 0) ----
@@ -120,9 +130,12 @@ _CB2_LOADING = {0x080565A8,   # CB2_OverworldBasic: the field keeps drawing unde
                 0x0809AE14, 0x08107EB8, 0x08107F10, 0x08124D90,   # opening the shop list, the bag
                 0x0811EBD0, 0x08126EB0, 0x08124C8C, 0x08122DBC, 0x08125E84,   # the party screen
                 0x08122D78, 0x08125E4C, 0x08135C34, 0x080895B8, 0x0810275C, 0x08102858,   # summary, Trainer Card, Pokedex
-                0x08088454, 0x08088388, 0x0811C6FC, 0x08131894, 0x08124DA0, 0x0813CE30, 0x08124DB0,   # options, item and TM animation, TM Case, Berry Pouch
+                0x08088454, 0x08088388, 0x08131894, 0x08124DA0, 0x0813CE30, 0x08124DB0,   # options, TM animation, TM Case, Berry Pouch
                 0x0809D9E0, 0x08130C64, 0x080C0100, 0x0808C7B4, 0x08128184,   # naming, Town Map, PC exit, back to battle
                 0x080C9BD0, 0x080C9BFC}  # the title card on entering a cave (Mt. Moon), longer on the first visit
+_CB2_ITEM_USE = 0x0811C6FC     # item-use animation screen ("X was used on Y."): animates, then waits for A/B
+_TASKS_ITEM_USE_BUSY = {0x0811DDA4, 0x0811D9BC}  # item-use sparkle animation and post-text stat/HP update
+_PRINTER0_ACTIVE = 0x02020034 + 0x1B             # sTextPrinters[0].active
 _TASKS_BUSY = {0x0807DFBC, 0x0807E2CC, 0x0807E31C, 0x0807E718, 0x0807E784, 0x0807E80C, 0x0807E980, 0x0807EC34,  # doors, stairs
                0x0807F620, 0x08084484, 0x080847C0, 0x08084A24,   # battle wipe, falls, escalators
                0x080F83D0}   # Viridian Forest's title card
@@ -157,6 +170,10 @@ def input_state(emu, dialog: dict) -> str:
         return "busy"      # battle text and animations run on their own until the next menu
     if _TASK_MESSAGE in funcs:
         return "busy"
+    if cb2 == _CB2_ITEM_USE:
+        if (funcs & _TASKS_ITEM_USE_BUSY) or emu.read_u8(_PRINTER0_ACTIVE) != 0:
+            return "busy"
+        return "free"
     if cb2 == _CB2_EVOLUTION:
         return "choice" if _battle_yes_no(emu) else "page" if page else "evolving"
     if cb2 != _CB2_OVERWORLD:
@@ -184,6 +201,28 @@ def in_evolution(emu) -> bool:
     return emu.read_u32(_MAIN + 4) & ~1 == _CB2_EVOLUTION
 
 
+def ui_open(emu, dialog: dict) -> bool:
+    """True when a battle, menu, screen, or text box is open so directional presses move a cursor, not the player."""
+    if in_battle(emu):
+        return True
+    cb2 = emu.read_u32(_MAIN + 4) & ~1
+    if cb2 != _CB2_OVERWORLD:
+        return True
+    if dialog.get("active"):
+        return True
+    return input_state(emu, dialog) in ("page", "choice", "idle", "evolving")
+
+
+def menu_open(emu, dialog: dict) -> bool:
+    """True when a non-battle menu/subscreen is open over or instead of the overworld map."""
+    if in_battle(emu) or not map_loaded(emu):
+        return False
+    cb2 = emu.read_u32(_MAIN + 4) & ~1
+    if cb2 != _CB2_OVERWORLD:
+        return True
+    return input_state(emu, dialog) == "choice"
+
+
 def _battle_yes_no(emu) -> bool:
     """HandleBattleWindow(23, 8, 29, 13) draws the battle YES/NO frame on BG0 and clears it to 0 after."""
     tilemap = emu.read_u32(_BG_CONFIGS + 4)
@@ -203,48 +242,6 @@ def hold_fast_text(emu) -> bool:
         return False
     emu.write_u16(p + _SB2_OPTIONS, (opt & ~7) | _TEXT_FAST)
     return True
-
-
-def _sb1(self):
-    p = self.emu.read_u32(SB1_PTR)
-    return p if _EWRAM[0] <= p < _EWRAM[1] else None
-
-
-def _read_player(self):
-    p = _sb1(self)
-    if p is None:
-        return {"position": {"x": None, "y": None}, "facing": None}
-    return {"position": {"x": self.emu.read_u16(p), "y": self.emu.read_u16(p + 2)}, "facing": None}
-
-
-def _read_map_info(self):
-    p = _sb1(self)
-    if p is None:
-        return {"map_id": None, "map_name": None}
-    group, num = self.emu.read_u8(p + 4), self.emu.read_u8(p + 5)
-    return {"map_id": f"{group}.{num}", "map_name": f"Map {group}.{num}"}
-
-
-_FLAGS = 0x0EE0            # SaveBlock1.flags (include/global.h)
-_KEY_ITEMS, _N_KEY_ITEMS = 0x03B8, 30   # SaveBlock1.bagPocket_KeyItems: {u16 itemId, u16 quantity}; the id is not encrypted
-_SYS_FLAGS = 0x800         # include/constants/flags.h
-_BADGES = ["Boulder", "Cascade", "Thunder", "Rainbow", "Soul", "Marsh", "Volcano", "Earth"]  # FLAG_BADGE01_GET.. = SYS+0x20..
-_FLAG_POKEMON_GET, _FLAG_POKEDEX_GET = _SYS_FLAGS + 0x28, _SYS_FLAGS + 0x29
-_ITEM_OAKS_PARCEL = 349
-
-
-def _read_flags(self):
-    p = _sb1(self)
-    if p is None:
-        return {}
-
-    def flag(n: int) -> bool:
-        return bool(self.emu.read_u8(p + _FLAGS + n // 8) >> (n % 8) & 1)
-
-    key_items = [self.emu.read_u16(p + _KEY_ITEMS + 4 * i) for i in range(_N_KEY_ITEMS)]
-    return {"badges": [name for i, name in enumerate(_BADGES) if flag(_SYS_FLAGS + 0x20 + i)],
-            "has_pokemon": flag(_FLAG_POKEMON_GET), "has_pokedex": flag(_FLAG_POKEDEX_GET),
-            "has_oaks_parcel": _ITEM_OAKS_PARCEL in key_items}
 
 
 def map_loaded(emu) -> bool:
@@ -271,7 +268,10 @@ def install() -> None:
 
     def read_map_info(self):
         info = full(self).read_map_info() or {}
-        info["map_name"] = MAP_NAMES.get(info.get("map_id"), info.get("map_name"))  # "Pallet Town Oak's Lab", not "PALLET TOWN"
+        if info.get("loaded"):
+            info["map_name"] = MAP_NAMES.get(info.get("map_id"), info.get("map_name"))  # "Pallet Town Oak's Lab", not "PALLET TOWN"
+        else:
+            info["map_name"] = None  # title/intro has zeroed map 0.0; never label it "Battle Colosseum 2 P"
         return info
 
     for name in ("read_player", "read_party", "read_bag", "read_battle", "read_dialog", "read_flags"):

@@ -417,7 +417,11 @@ class FireRedReader:
         if self._in_battle():
             # battle_message.c: ordinary battle text uses B_WIN_MSG (0); Oak and
             # Teachy TV use B_WIN_OAK_OLD_MAN (24). Menu labels have other windows.
-            sources = ((BATTLE_TEXT, 300), (LINK_STANDBY, 17))
+            # Long battle speeches (Oak's tutorial defeat on window 24 AND Gym Leader
+            # badge speeches like Brock's on window 0) expand past the 300-byte
+            # gDisplayedStringBattle buffer and keep printing past it, so both windows
+            # use the 600-byte bound.
+            sources = ((BATTLE_TEXT, 600), (LINK_STANDBY, 17))
             # battle_bg.c:sStandardBattleWindowTemplates and window.c:PutWindowTilemap.
             # The completed message can remain on screen during a timed pause or
             # animation. The action and move menus scroll BG0 to Y=160 and Y=320.
@@ -425,10 +429,7 @@ class FireRedReader:
                 return self._dialog_page(None, ())
             tutorial = self._printer(24)
             tutorial_wait = self._tutorial_button_wait() and not (tutorial and tutorial[1])
-            # Oak's speech after the first rival battle is longer than the 300-byte buffer it is
-            # expanded into, and the game prints straight on past the end (cursor 0x02022ABB and up,
-            # measured 2026-12-21). Only window 24 shows it, so only window 24 gets the longer bound.
-            page = self._dialog_page(tutorial, ((BATTLE_TEXT, 600), (LINK_STANDBY, 17)), button_wait=bool(tutorial_wait),
+            page = self._dialog_page(tutorial, sources, button_wait=bool(tutorial_wait),
                                      tiles_visible=self._bg_tiles(2, 15) == (0x7090, 0x7091))
             if page["active"]:
                 return page

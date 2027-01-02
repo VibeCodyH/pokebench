@@ -12,8 +12,16 @@ class WhitedOutTests(unittest.TestCase):
     ROUTE_3, CENTER = "Route 3", "Pewter City Pokémon Center 1F"
 
     def test_firered_loss_from_the_text(self):
-        steps = [{"action": "a_until_dialog_end", "said": "ROAK paid ¥208 as the prize money… | ROAK whited out!"}]
+        steps = [{"action": "press_a", "said": "ROAK paid ¥208 as the prize money… | ROAK whited out!"}]
         self.assertTrue(whited_out(state(self.ROUTE_3, 4880), state(self.CENTER, 4672), steps))
+
+    def test_firered_loss_from_a_until_dialog_end_transcript(self):
+        # serve_live.py omits step["said"] for a_until_dialog_end and stores the transcript in step["dialog"]["text"].
+        steps = [{"action": "a_until_dialog_end",
+                  "dialog": {"presses": 17, "stop_reason": "closed",
+                             "text": ["ROAK is out of usable POKéMON!", "ROAK paid ¥208 as the prize money…", "ROAK whited out!"]}}]
+        # Works even with $0 money or out-of-battle poison white-out where the money fallback cannot fire.
+        self.assertTrue(whited_out(state(self.ROUTE_3, 0, in_battle=False), state(self.CENTER, 0), steps))
 
     def test_firered_loss_when_the_text_was_missed(self):
         self.assertTrue(whited_out(state(self.ROUTE_3, 4880, True), state(self.CENTER, 4672), []))

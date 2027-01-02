@@ -6,6 +6,7 @@ Run from the repo root:
 from __future__ import annotations
 
 import json
+import os
 import random
 import struct
 import unittest
@@ -13,8 +14,8 @@ from pathlib import Path
 
 import frlg_collision as fc
 
-FIXTURES_DIR = Path("/home/cody/Projects/scratch/firered-scope/fixtures")
-ROM_PATH = Path("/run/media/cody/Seagate/PokeBench/Pokemon Fire Red.gba")
+FIXTURES_DIR = Path(os.environ.get("FRLG_FIXTURES") or "/home/cody/Projects/scratch/firered-scope/fixtures")
+ROM_PATH = Path(os.environ.get("FRLG_ROM") or "/run/media/cody/Seagate/PokeBench/Pokemon Fire Red.gba")
 
 _ROM_CACHE: bytes | None = None
 

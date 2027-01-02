@@ -4,7 +4,7 @@
 Each turn: GET /screenshot/base64 -> the model (the harness's own provider, from models.yaml) -> POST
 /event (thought + buttons, for /stream) -> POST /action/traced (up to six raw presses). The server's
 ticker keeps the game running in real time between turns, as on Red. Writes runs/<run>/log.jsonl and one
-frame per turn. Badge detection is not wired yet, so it always plays the full budget.
+frame per turn. Ends early when the Cascade Badge milestone fires.
 
   python frlg_rvb.py --model-key gemini-4-neon --server http://localhost:8765 --turns 1000 --run-name NAME
 """
@@ -78,53 +78,56 @@ def main():
     epoch = requests.get(f"{a.server}/milestones", timeout=10).json().get("epoch")
     tracker = Tracker()
 
-    notes, recent, log = "", [], open(out / "log.jsonl", "a")
+    notes, recent = "", []
     tokens = {"prompt": 0, "completion": 0}
-    for turn in range(1, a.turns + 1):
-        shot = requests.get(f"{a.server}/screenshot/base64", timeout=30).json()
-        b64 = shot.get("image") or shot.get("data") or shot.get("base64") or shot.get("screenshot")
-        (out / "frames" / f"{turn:04d}.png").write_bytes(base64.b64decode(b64))
-        t0 = time.time()
-        try:
-            plan, _raw, tok = prov.chat(system, user_message(turn, a.turns, notes, recent), b64, schema, model["think"])
-        except Exception as e:
-            print(f"[turn {turn}] model error: {e}; retrying the same turn in 5s", flush=True)
-            time.sleep(5)
-            continue
-        secs = time.time() - t0
-        for k in tokens:
-            tokens[k] += int((tok or {}).get(k, 0) or 0)
-        asked = [str(x) for x in (plan.get("actions") or [])]
-        acts = [x for x in asked if x in BUTTONS][:MAX_PRESSES]
-        dropped = [x for x in asked if x not in BUTTONS]   # anything that isn't a raw button: a macro, a made-up command
-        if dropped or len(asked) > MAX_PRESSES:
-            print(f"[turn {turn}] dropped {dropped} (asked {len(asked)} presses)", flush=True)
-        thought = str(plan.get("thought", ""))
-        event(a.server, "reasoning", text=thought)
-        event(a.server, "decision", text=" ".join(acts) or "(no presses)")
-        if plan.get("key_moment"):
-            event(a.server, "key_moment", description=str(plan["key_moment"])[:200], category="moment")
-        res = requests.post(f"{a.server}/action/traced", json={"actions": acts}, timeout=120).json() if acts else {}
-        if plan.get("notes"):
-            notes = str(plan["notes"])
-        recent = (recent + [rvb_history_entry(turn, thought, acts)])[-RECENT:]
-        errs = [st.get("error") for st in (res.get("steps") or []) if st.get("error")] if res else []
-        if errs:  # a press the server refused must show up, not vanish (2026-11-18: every A failed silently)
-            print(f"[turn {turn}] action errors: {errs}", flush=True)
-        after = ((res.get("steps") or [{}])[-1].get("after") or {}) if res else {}
-        rec = {"turn": turn, "secs": round(secs, 1), "thought": thought, "actions": acts,
-               "key_moment": plan.get("key_moment"), "map": after.get("map_id"), "pos": after.get("pos"), "tokens": tok,
-               "errors": errs, "asked": asked if asked != acts else None, "dropped": dropped or None}
-        for key, label in tracker.update(res.get("state_after") or {}, turn) if res else []:
-            rec.setdefault("milestones", []).append(key)
-            requests.post(f"{a.server}/milestones", json={"key": key, "label": label, "turn": turn, "epoch": epoch}, timeout=10)
-            event(a.server, "key_moment", description=f"Milestone: {label}", category="milestone")
-            print(f"🏁 MILESTONE: {label} (turn {turn})", flush=True)
-        log.write(json.dumps(rec) + "\n"); log.flush()
-        if tracker.done():
-            print(f"🏆 Misty beaten at turn {turn}, ending run.", flush=True)
-            break
-        print(f"=== turn {turn} | map {rec['map']} pos {rec['pos']} | model {secs:.0f}s ===\n💭 {thought}\n  ▶ {' '.join(acts)}", flush=True)
+    turn = 1
+    with open(out / "log.jsonl", "a") as log:
+        while turn <= a.turns:
+            shot = requests.get(f"{a.server}/screenshot/base64", timeout=30).json()
+            b64 = shot.get("image") or shot.get("data") or shot.get("base64") or shot.get("screenshot")
+            (out / "frames" / f"{turn:04d}.png").write_bytes(base64.b64decode(b64))
+            t0 = time.time()
+            try:
+                plan, _raw, tok = prov.chat(system, user_message(turn, a.turns, notes, recent), b64, schema, model["think"])
+            except Exception as e:
+                print(f"[turn {turn}] model error: {e}; retrying the same turn in 5s", flush=True)
+                time.sleep(5)
+                continue
+            secs = time.time() - t0
+            for k in tokens:
+                tokens[k] += int((tok or {}).get(k, 0) or 0)
+            asked = [str(x) for x in (plan.get("actions") or [])]
+            acts = [x for x in asked if x in BUTTONS][:MAX_PRESSES]
+            dropped = [x for x in asked if x not in BUTTONS]   # anything that isn't a raw button: a macro, a made-up command
+            if dropped or len(asked) > MAX_PRESSES:
+                print(f"[turn {turn}] dropped {dropped} (asked {len(asked)} presses)", flush=True)
+            thought = str(plan.get("thought", ""))
+            event(a.server, "reasoning", text=thought)
+            event(a.server, "decision", text=" ".join(acts) or "(no presses)")
+            if plan.get("key_moment"):
+                event(a.server, "key_moment", description=str(plan["key_moment"])[:200], category="moment")
+            res = requests.post(f"{a.server}/action/traced", json={"actions": acts}, timeout=300).json() if acts else {}
+            if plan.get("notes"):
+                notes = str(plan["notes"])
+            recent = (recent + [rvb_history_entry(turn, thought, acts)])[-RECENT:]
+            errs = [st.get("error") for st in (res.get("steps") or []) if st.get("error")] if res else []
+            if errs:  # a press the server refused must show up, not vanish (2026-11-18: every A failed silently)
+                print(f"[turn {turn}] action errors: {errs}", flush=True)
+            after = ((res.get("steps") or [{}])[-1].get("after") or {}) if res else {}
+            rec = {"turn": turn, "secs": round(secs, 1), "thought": thought, "actions": acts,
+                   "key_moment": plan.get("key_moment"), "map": after.get("map_id"), "pos": after.get("pos"), "tokens": tok,
+                   "errors": errs, "asked": asked if asked != acts else None, "dropped": dropped or None}
+            for key, label in tracker.update(res.get("state_after") or {}, turn) if res else []:
+                rec.setdefault("milestones", []).append(key)
+                requests.post(f"{a.server}/milestones", json={"key": key, "label": label, "turn": turn, "epoch": epoch}, timeout=10)
+                event(a.server, "key_moment", description=f"Milestone: {label}", category="milestone")
+                print(f"🏁 MILESTONE: {label} (turn {turn})", flush=True)
+            log.write(json.dumps(rec) + "\n"); log.flush()
+            if tracker.done():
+                print(f"🏆 Misty beaten at turn {turn}, ending run.", flush=True)
+                break
+            print(f"=== turn {turn} | map {rec['map']} pos {rec['pos']} | model {secs:.0f}s ===\n💭 {thought}\n  ▶ {' '.join(acts)}", flush=True)
+            turn += 1
     idx, key, label = tracker.furthest()
     print(f"done: furthest {label} (idx {idx}) | milestones {tracker.first_turn} | tokens {tokens}", flush=True)
 
