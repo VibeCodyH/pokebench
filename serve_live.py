@@ -506,18 +506,21 @@ _audio_stats = {"captured_bytes": 0, "held_bytes": 0, "dropped_bytes": 0}  # pro
 
 
 def _audio_capture(emu) -> None:
-    if _GBA:  # mGBA audio is not captured yet; /audio.pcm stays 503 and the recorder encodes silence
-        return
     try:
-        snd = emu._pyboy.sound
-        if not _audio_info:
-            fmt = snd.raw_buffer_format
-            _audio_info.update(sample_rate=snd.sample_rate, channels=2,
-                               sample_format={"b": "s8", "h": "s16le"}[fmt], bytes_per_sample={"b": 1, "h": 2}[fmt])
-        head = snd.raw_buffer_head
-        if head <= 0:
+        if _GBA:  # frlg.py asks mGBA's resampler for exactly 1/60 s of 48 kHz s16 stereo per frame
+            if not _audio_info:
+                _audio_info.update(sample_rate=48000, channels=2, sample_format="s16le", bytes_per_sample=2)
+            chunk = emu.read_audio()
+        else:
+            snd = emu._pyboy.sound
+            if not _audio_info:
+                fmt = snd.raw_buffer_format
+                _audio_info.update(sample_rate=snd.sample_rate, channels=2,
+                                   sample_format={"b": "s8", "h": "s16le"}[fmt], bytes_per_sample={"b": 1, "h": 2}[fmt])
+            head = snd.raw_buffer_head
+            chunk = bytes(snd.raw_buffer[:head]) if head > 0 else b""
+        if not chunk:
             return
-        chunk = bytes(snd.raw_buffer[:head])
     except Exception as e:
         print(f"[audio] {e}")
         return

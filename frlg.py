@@ -23,6 +23,7 @@ _TEXT_FAST = 2         # 0 slow, 1 mid (the new-game default), 2 fast. Verified 
 _EWRAM = (0x02000000, 0x02040000)
 _DIRECTIONS = {"up", "down", "left", "right"}
 _WALK_HOLD = 16        # frames; a shorter hold only turns in Gen 3
+_AUDIO_PER_FRAME = 800 # 48000 Hz / 60 frames a second, serve_live's pace
 
 
 class FRLGEmulator(PyGBAEmulator):
@@ -37,6 +38,7 @@ class FRLGEmulator(PyGBAEmulator):
         self._img = mgba.image.Image(240, 160)
         self._gba.core.set_video_buffer(self._img)
         self._gba.core.reset()   # mGBA only renders into a buffer set before reset (pygba's gym env does the same)
+        self._audio = None       # built on the first read_audio, after reset has set the core's clock
         self._keys = {k.lower(): v for k, v in KEY_MAP.items()}   # pygba spells A/B/L/R in capitals, the rest in lowercase
 
     def press(self, button: str, frames: int = 1) -> None:
@@ -60,6 +62,23 @@ class FRLGEmulator(PyGBAEmulator):
 
     def get_screen(self):
         return self._img.to_pil().convert("RGB")
+
+    def read_audio(self) -> bytes:
+        """The s16le stereo samples since the last call, 800 per frame. serve_live paces frames at 1/60 s, a
+        hair faster than the GBA's 59.7275 fps, so the resampler rate is set per FRAME: asking for a plain
+        48000 would make 0.45% more audio than wall time and the ring would drop samples forever."""
+        import mgba.core
+        core = self._gba.core
+        if self._audio is None:
+            self._audio = core.get_audio_channels()
+            self._audio.set_rate(_AUDIO_PER_FRAME * core.frequency / core.frame_cycles)
+            self._audio.clear()
+        n = self._audio.available
+        if n <= 0:
+            return b""
+        buf = mgba.core.ffi.new(f"short[{2 * n}]")
+        self._audio.read_into(buf, n)
+        return bytes(mgba.core.ffi.buffer(buf))
 
     def save_state(self, path: str) -> None:
         import mgba.core
