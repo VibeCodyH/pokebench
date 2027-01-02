@@ -1,0 +1,6 @@
+# firered-spike:0 was pruned from Unraid; pokebench-server:frlg (a0c5c86) carries the same mGBA build and pip deps.
+FROM pokebench-server:frlg
+COPY serve_live.py qwen_red.py milestones.py stream.html stream_v2.html run_benchmark.py providers.py models.yaml \
+     categories.py chatgpt_provider.py chatgpt_auth.py xai_auth.py frlg.py frlg_rvb.py frlg_reader.py frlg_collision.py frlg_milestones.py frlg_mapnames.py frlg_tab.py /app/
+ARG GIT_SHA=""
+ENV POKEBENCH_GIT_SHA=$GIT_SHA

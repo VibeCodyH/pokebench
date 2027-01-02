@@ -42,7 +42,11 @@ MILESTONES = [
 
 
 class MilestoneTracker:
-    """Records the first turn each milestone fired; reports furthest reached."""
+    """Records the first turn each milestone fired; reports furthest reached. `ladder` and `goal_key` are
+    the game's: Red's here, FireRed's in frlg_milestones.FRLGMilestoneTracker."""
+
+    ladder = MILESTONES
+    goal_key = "beat_brock"
 
     def __init__(self):
         self.first_turn: dict[str, int] = {}
@@ -56,7 +60,7 @@ class MilestoneTracker:
             if _map_id(state) in RED_HOUSE_MAPS:
                 self._started = True
             return
-        for key, _label, pred in MILESTONES:
+        for key, _label, pred in self.ladder:
             if key not in self.first_turn:
                 try:
                     if pred(state):
@@ -68,7 +72,7 @@ class MilestoneTracker:
     def furthest_index(self) -> int:
         """Highest ladder index ever reached, or -1 if none."""
         idx = -1
-        for i, (key, _l, _p) in enumerate(MILESTONES):
+        for i, (key, _l, _p) in enumerate(self.ladder):
             if key in self.first_turn:
                 idx = i
         return idx
@@ -78,10 +82,10 @@ class MilestoneTracker:
         return {
             "milestones": [
                 {"key": k, "label": l, "turn": self.first_turn.get(k)}
-                for k, l, _p in MILESTONES if k in self.first_turn
+                for k, l, _p in self.ladder if k in self.first_turn
             ],
-            "furthest_key": MILESTONES[i][0] if i >= 0 else None,
-            "furthest_label": MILESTONES[i][1] if i >= 0 else None,
+            "furthest_key": self.ladder[i][0] if i >= 0 else None,
+            "furthest_label": self.ladder[i][1] if i >= 0 else None,
             "furthest_index": i,
             "beat_brock": "beat_brock" in self.first_turn,
         }

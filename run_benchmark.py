@@ -24,7 +24,7 @@ import yaml
 
 from milestones import MILESTONES, MilestoneTracker
 from providers import get_provider
-from categories import (CATEGORIES, RVB, RVB4_HISTORY_HEADER, RVB_MAX_PRESSES, TAB, rvb_category,
+from categories import (CATEGORIES, FRLG_TAB, RVB, RVB4_HISTORY_HEADER, RVB_MAX_PRESSES, TAB, rvb_category,
                         rvb_history_entry, rvb_user_message, rvb_user_parts)
 from qwen_red import (
     ALLOWED,
@@ -43,6 +43,26 @@ from qwen_red import (
     event,
     shrink_png,
 )
+
+
+def whited_out(state, state_after, steps):
+    """True when the party whited out this turn. Red halves the money (floor) and warps to the last Pokémon
+    Center: no purchase does both. FireRed's penalty depends on level and badges instead, so there it is the
+    game's own "whited out" line (from either a plain press's `said` or `a_until_dialog_end`'s `dialog.text`),
+    or losing money and changing map in a turn that began inside a battle."""
+    for s in steps:
+        if not isinstance(s, dict):
+            continue
+        if "whited out" in str(s.get("said") or "").lower():
+            return True
+        dlg = s.get("dialog")
+        if isinstance(dlg, dict) and any("whited out" in str(line).lower() for line in (dlg.get("text") or ())):
+            return True
+    before, after = ((s.get("player") or {}).get("money") for s in (state, state_after))
+    maps = [(s.get("map") or {}).get("map_id") for s in (state, state_after)]
+    if not (isinstance(before, int) and isinstance(after, int) and before > 0) or maps[0] == maps[1]:
+        return False
+    return after == before // 2 or bool((state.get("battle") or {}).get("in_battle") and after < before)
 
 
 def load_model(model_key, registry_path=None):
@@ -159,8 +179,11 @@ def harness_fingerprint():
         blob = b""
         for name in ("milestones.py", "providers.py", "run_benchmark.py", "qwen_red.py", "serve_live.py", "categories.py"):
             blob += open(os.path.join(HERE, name), "rb").read()
-        # The subscription adapters are optional on a server; a missing copy must not null every run's sha.
-        for name in ("chatgpt_provider.py", "chatgpt_auth.py", "xai_auth.py"):
+        # The subscription adapters and FireRed harness modules are optional in older deployments;
+        # a missing copy must not null every run's sha.
+        for name in ("chatgpt_provider.py", "chatgpt_auth.py", "xai_auth.py",
+                     "frlg.py", "frlg_reader.py", "frlg_collision.py",
+                     "frlg_milestones.py", "frlg_mapnames.py", "frlg_tab.py"):
             if os.path.exists(os.path.join(HERE, name)):
                 blob += open(os.path.join(HERE, name), "rb").read()
         files_sha = hashlib.sha256(blob).hexdigest()[:16]
@@ -281,17 +304,17 @@ def game_epoch(server):
 def record_milestones(server, tracker, state, turn, epoch=None):
     before = set(tracker.first_turn)
     tracker.update(state, turn)
-    for key, label, _ in MILESTONES:
+    for key, label, _ in tracker.ladder:
         if key in tracker.first_turn and key not in before:
             print(f"🏁 MILESTONE: {label} (turn {turn})", flush=True)
-            event(server, "key_moment", description=f"Milestone: {label}", category="milestone")
+            event(server, "key_moment", description=f"Milestone: {label}", category="milestone", turn=turn)
             try:  # feed the dashboard JOURNEY tracker; summary.json is the scoring source of truth
                 requests.post(f"{server}/milestones",
                               json={"key": key, "label": label, "turn": turn, "epoch": epoch},
                               timeout=10)
             except Exception:
                 pass
-    return "beat_brock" in tracker.first_turn
+    return tracker.goal_key in tracker.first_turn
 
 
 def save_game(server, name):
@@ -339,8 +362,7 @@ def milestone_anchor_turn(tracker, keep):
     """Turn to start the prompt window at: the first-hit turn of the keep-th milestone from
     the newest one reached. Fewer than `keep` milestones reached -> 0 (keep all history).
     furthest_index is monotonic, so regressing off a milestone never moves the anchor back."""
-    recorded = [MILESTONES[i][0] for i in range(len(MILESTONES))
-                if MILESTONES[i][0] in tracker.first_turn]
+    recorded = [key for key, _l, _p in tracker.ladder if key in tracker.first_turn]
     if len(recorded) < keep:
         return 0
     return tracker.first_turn[recorded[-keep]]
@@ -477,7 +499,7 @@ def load_resume(run_dir, model, cat, budget):
         have = prior.get(field, TAB if field == "category" else None)
         if have != want:
             raise SystemExit(f"refusing to resume: {field} is {have!r} in {summary_path} but {want!r} here")
-    if prior.get("termination_reason") == "beat_brock" or prior.get("turns_used", 0) >= budget:
+    if prior.get("termination_reason") in ("beat_brock", "beat_misty") or prior.get("turns_used", 0) >= budget:
         raise SystemExit(f"refusing to resume: {run_dir} already finished ({prior.get('termination_reason')}, "
                          f"{prior.get('turns_used')}/{budget} turns)")
 
@@ -599,7 +621,11 @@ def run(model, provider, server, budget=1000, run_name="run", no_frames=False,
     print(f"run artifacts -> {artifact_dir}  (category {cat.id}, prompt {cat.prompt_version}/{cat.prompt_sha}, "
           f"ctx {model['num_ctx']}{', CALIBRATION: not a board result' if calibration else ''})", flush=True)
 
-    tracker = MilestoneTracker()
+    if cat.id == FRLG_TAB:
+        from frlg_milestones import FRLGMilestoneTracker
+        tracker = FRLGMilestoneTracker()
+    else:
+        tracker = MilestoneTracker()
     # Read once, at the start, and carry it on every milestone post: that is what makes a post
     # from a previous run identifiable as stale rather than merely late.
     epoch = game_epoch(server)
@@ -610,6 +636,7 @@ def run(model, provider, server, budget=1000, run_name="run", no_frames=False,
             "model": model["api_model_id"], "display_name": model.get("display_name") or "", "think": model["think"], "ctx": model["num_ctx"],
             "route": ("local" if model["provider"] == "ollama" else "api"),
             "prompt_version": cat.prompt_version, "category": cat.id,
+            "game": "firered" if cat.id == FRLG_TAB else "red",   # the stream page's game name
         }, timeout=10)
     except Exception:
         pass
@@ -663,7 +690,8 @@ def run(model, provider, server, budget=1000, run_name="run", no_frames=False,
         finally:
             note_presses(count)
     name = model.get("display_name")
-    identity = (f"You are {name}, an AI playing Pokémon Red live on stream." if name
+    game_name = "Pokémon FireRed" if cat.id == FRLG_TAB else "Pokémon Red"
+    identity = (f"You are {name}, an AI playing {game_name} live on stream." if name
                 else resolve_identity(model["api_model_id"], model["provider"]))
     system_prompt = cat.render_system(identity)  # for TAB this is qwen_red.render_system, byte for byte
     turn = 0
@@ -697,7 +725,7 @@ def run(model, provider, server, budget=1000, run_name="run", no_frames=False,
         turn = turns_done = resume["turn"]
         failed_attempts, blackouts = resume["failed_attempts"], resume["blackouts"]
         acted, save_name = True, f"{run_id}-auto"
-        for key, label, _ in MILESTONES:   # the restarted server's journey tracker starts empty
+        for key, label, _ in tracker.ladder:   # the restarted server's journey tracker starts empty
             if key in tracker.first_turn:
                 try:
                     requests.post(f"{server}/milestones", json={"key": key, "label": label,
@@ -746,8 +774,8 @@ def run(model, provider, server, budget=1000, run_name="run", no_frames=False,
                 continue
 
             if record(state, turn):
-                print(f"🏆 Brock defeated at turn {turn} — ceiling reached, ending run.", flush=True)
-                termination = "beat_brock"
+                print(f"🏆 {tracker.ladder[tracker.furthest_index][1]} at turn {turn} — ceiling reached, ending run.", flush=True)
+                termination = tracker.goal_key   # "beat_brock" on Red, "beat_misty" on FireRed
                 break
             if cat.id == RVB:
                 # Screenshot plus the model's own past. No state text, no map, no screen text, and
@@ -763,9 +791,11 @@ def run(model, provider, server, budget=1000, run_name="run", no_frames=False,
                 user = (rvb_user_parts if cat.cached_layout else rvb_user_message)(shown_notes, recent, clock)
             else:
                 notes_dropped = 0
-                head = f"NOTES:\n{notes or '(no notes yet)'}\n\nRECENT TURNS:\n"
+                frlg = cat.id == FRLG_TAB
+                clock_line = f"TURN {turn} OF {budget}.\n\n" if frlg else ""  # FireRed's prompt promises the clock
+                head = f"{clock_line}NOTES:\n{notes or '(no notes yet)'}\n\nRECENT TURNS:\n"
                 tail = (f"\n\nSTATE:\n{compact(state)}\n\nSCREEN TEXT (words on screen right now):\n{screen_text}"
-                        f"\n\nWALKABILITY MAP (you are @ at E5):\n{amap}"
+                        f"\n\nWALKABILITY MAP (you are @ at {'H5' if frlg else 'E5'}):\n{amap}"
                         "\n\nThe screenshot is attached. Take your turn.")
                 anchor = milestone_anchor_turn(tracker, MILESTONE_WINDOW)
                 windowed = [h for h, t in zip(history, history_turns) if t >= anchor]
@@ -888,6 +918,7 @@ def run(model, provider, server, budget=1000, run_name="run", no_frames=False,
             for key, value in tokens.items():
                 total_tokens[key] = total_tokens.get(key, 0) + value
             thought = str(plan.get("thought") or "").strip()
+            intent = str(plan.get("intent") or "").strip()[:80]   # v2 prompts only: the stream's one-line headline
             proposed = plan.get("actions")
             if cat.id == RVB:
                 # No wait_60 fallback: an empty list is a turn spent pressing nothing. The game
@@ -897,12 +928,18 @@ def run(model, provider, server, budget=1000, run_name="run", no_frames=False,
             else:
                 actions = ([action for action in proposed if isinstance(action, str) and action in ALLOWED][:6]
                            if isinstance(proposed, list) else []) or ["wait_60"]
+            dropped = ([str(a) for a in proposed if not (isinstance(a, str) and a in cat.allowed)]
+                       if isinstance(proposed, list) else [])   # anything outside the category's actions: logged, never run
             print(f"\n=== turn {turn} | {compact(state).splitlines()[0]} | model {elapsed:.0f}s ===", flush=True)
+            if intent:
+                print(f"🎯 {intent}", flush=True)
             print(f"💭 {thought}\n  ▶ {' '.join(actions) or '(no presses)'}", flush=True)
-            event(server, "reasoning", text=thought)
-            event(server, "decision", text=" ".join(actions) or "(no presses)")
+            if dropped:
+                print(f"[turn {turn}] dropped actions (not allowed in {cat.id}): {dropped}", flush=True)
+            event(server, "reasoning", text=thought, intent=intent, turn=turn)   # turn: the v2 page tags the field log with it
+            event(server, "decision", text=" ".join(actions) or "(no presses)", turn=turn)
             if plan.get("key_moment"):
-                event(server, "key_moment", description=str(plan["key_moment"])[:200], category="milestone")
+                event(server, "key_moment", description=str(plan["key_moment"])[:200], category="milestone", turn=turn)
             state_after = None
             steps = []
             start = end = pose_of(state)
@@ -911,7 +948,7 @@ def run(model, provider, server, budget=1000, run_name="run", no_frames=False,
             try:
                 acted = True
                 action_outstanding = True
-                response = requests.post(f"{server}/action/traced", json={"actions": actions}, timeout=120)
+                response = requests.post(f"{server}/action/traced", json={"actions": actions}, timeout=300)
                 response.raise_for_status()
                 result_body = response.json()
                 action_outstanding = False
@@ -1007,6 +1044,8 @@ def run(model, provider, server, budget=1000, run_name="run", no_frames=False,
             }
             if notes_dropped:
                 row["notes_dropped_chars"] = notes_dropped
+            if dropped:
+                row["dropped_actions"] = dropped
             with open(log_path, "a") as output:
                 output.write(json.dumps(row) + "\n")
             turns_done = turn
@@ -1022,19 +1061,14 @@ def run(model, provider, server, budget=1000, run_name="run", no_frames=False,
                 after = step.get("after") if isinstance(step, dict) else None
                 if isinstance(after, dict) and after.get("map_id") is not None:
                     record({"map": {"map_id": after["map_id"]}}, turn, running)
-            # A white-out halves the money (floor) and warps to the last Pokémon Center: no purchase does both.
             if isinstance(state_after, dict):
-                money_before = (state.get("player") or {}).get("money")
-                money_after = (state_after.get("player") or {}).get("money")
-                if (isinstance(money_before, int) and isinstance(money_after, int) and money_before > 0
-                        and money_after == money_before // 2
-                        and (state.get("map") or {}).get("map_id") != (state_after.get("map") or {}).get("map_id")):
+                if whited_out(state, state_after, steps):
                     blackouts.append(turn)
                     print(f"💀 BLACKOUT (turn {turn})", flush=True)
             # /action supplies RAM state: credit even a milestone on the last budgeted turn.
             if isinstance(state_after, dict) and record(state_after, turn):
-                print(f"🏆 Brock defeated at turn {turn} — ceiling reached, ending run.", flush=True)
-                termination = "beat_brock"
+                print(f"🏆 {tracker.ladder[tracker.furthest_index][1]} at turn {turn} — ceiling reached, ending run.", flush=True)
+                termination = tracker.goal_key   # "beat_brock" on Red, "beat_misty" on FireRed
                 break
             # Every turn, not every 25th: a runner killed without its `finally` (a container
             # restart) leaves this save as the resume point, and it must match the log's last turn.

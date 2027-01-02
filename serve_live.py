@@ -59,6 +59,8 @@ def _read_battle_active(self):
 
 _red.RedBlueMemoryReader.read_battle = _read_battle_active
 
+_GBA = False  # set in main() for a .gba ROM (FireRed): skips every Red-RAM hook below, see frlg.py
+
 FRAMES_PER_TICK = 2          # 2 frames per 33 ms loop = real time
 TICK_PERIOD = 1 / 30
 
@@ -357,17 +359,102 @@ async def _settle_warp(stale: dict) -> dict:
 # through walk_* because upstream's two paths are the same press, and keeping one timing per
 # button is what makes the category auditable. TAB names pass through untouched.
 _RAW_BUTTONS = {"up": "walk_up", "down": "walk_down", "left": "walk_left", "right": "walk_right",
-                "a": "press_a", "b": "press_b", "start": "press_start", "select": "press_select"}
+                "a": "press_a", "b": "press_b", "start": "press_start", "select": "press_select",
+                "l": "press_l", "r": "press_r"}  # L/R exist on the GBA only; the Red emulator rejects them
+
+
+_GBA_SETTLE_CAP = 360          # frames (6 s) for a door fade, cave title card, battle wipe or cutscene step to hand control back
+_GBA_BATTLE_CAP = 1200         # frames (20 s) for a round of battle text and animations to reach the next menu
+_GBA_IDLE_CAP = 360            # frames (6 s) a field text box may sit still during a cutscene (the nurse's bow)
+
+
+async def _gba_input_state() -> tuple:
+    """(frlg.input_state, text on the current page)."""
+    import frlg
+
+    def read():
+        d = S._reader.read_dialog() or {}
+        return frlg.input_state(S._emulator, d), (d.get("text") or "").strip()
+    return await S._run_sync(read)
+
+
+async def _settle_gba() -> str:
+    """After an action, wait until the game listens to buttons again, as _settle_after does for Red. Without it
+    the next press landed in a door fade, a battle wipe or an attack animation and was lost (2026-12-21, Opus 5.6
+    live run). Waits only: it never presses anything."""
+    import frlg
+    clear = waited = 0
+    while True:
+        state, _ = await _gba_input_state()
+        clear = 0 if state == "busy" else clear + 1
+        if clear >= 2:   # two reads 6 frames apart: one read can fall between two scripted steps
+            return "cleared"
+        cap = _GBA_BATTLE_CAP if await S._run_sync(frlg.in_battle, S._emulator) else _GBA_SETTLE_CAP
+        if waited >= cap:
+            return "capped"
+        await S._run_sync(S._emulator.tick, 6)
+        waited += 6
+
+
+async def _a_until_dialog_end_gba() -> dict:
+    """FireRed's a_until_dialog_end, on frlg.input_state. Presses A only on a text page that A clears or speeds up,
+    waits while the game moves by itself, and stops at a menu or YES/NO (the model decides) or when the text is over.
+    Until 2026-12-21 it stopped once a box had been still for 0.5 s, which in battle is any attack animation: 34 of
+    48 battle calls in Opus 5.6's live run pressed nothing. Same 100-press cap and transcript shape as Red's."""
+    import frlg
+    said, presses, reason, still, gone, seen = [], 0, "capped", 0, 0, False
+    watching = await S._run_sync(frlg.in_evolution, S._emulator)
+    while presses < _A_UNTIL_CAP:
+        state, text = await _gba_input_state()
+        if text and (not said or said[-1] != text):
+            said.append(text)
+            still = 0
+        if state == "choice" or (state == "evolving" and not watching):
+            reason = "choice"   # an evolution that began under this macro is a choice too: B cancels it
+            break
+        if state == "page":
+            await S._run_sync(S._emulator.press, "a", 8)
+            await S._run_sync(S._emulator.tick, 12)
+            presses, still, gone, seen = presses + 1, 0, 0, True
+            continue
+        if state == "free":
+            # Cutscenes close the box between speakers (Oak's line, then Green's): give the next box the same
+            # ~3 s Red's macro waits before calling the dialogue over (2026-11-19: stopped between Oak and Green).
+            if not seen:
+                reason = "no_dialog"
+                break
+            if gone >= _REOPEN_GRACE_TICKS * 30:
+                reason = "closed"
+                break
+            gone += 6
+        else:   # busy, or a box that sits still
+            seen, gone = True, 0
+            if still >= (_GBA_BATTLE_CAP if state == "evolving" or await S._run_sync(frlg.in_battle, S._emulator) else _GBA_IDLE_CAP):
+                reason = "choice_or_cutscene"   # an unknown prompt: never press A on it, hand it to the model
+                break
+            still += 6
+        await S._run_sync(S._emulator.tick, 6)
+    settle = await _settle_gba()
+    # Red's keys (stop_reason, text list, trace), so run_benchmark's TAB path quotes FireRed dialogue unchanged.
+    return {"presses": presses, "stop_reason": reason, "text": _squash([t.replace("\n", " ") for t in said]),
+            "trace": [], "settle": settle}
 
 
 async def _execute_unlocked(action_str: str):
     a = action_str.strip().lower()
+    if a == "a_until_dialog_end" and _GBA:
+        res = await _a_until_dialog_end_gba()
+        _last_settle["busy_reason"] = res["settle"]
+        return res
     if a == "a_until_dialog_end":
         res = await _a_until_dialog_end()
         _last_settle["busy_reason"] = res["settle"]  # the helper already settled its final traced snapshot
         return res
     res = await _orig_execute(_RAW_BUTTONS.get(a, action_str))
-    await _settle_after(a)
+    if _GBA:
+        _last_settle["busy_reason"] = await _settle_gba()
+    else:
+        await _settle_after(a)  # reads Red's busy flags and tilemap
     return res
 
 
@@ -387,7 +474,16 @@ def _map_loaded() -> bool:
     Red's House 2F (3,6) then (InitPlayerData), but no map header is loaded until the speech ends.
     Measured 2026-09-11 on a fresh boot: h/w stay 0 through the whole intro, become 4/4 one A press
     after wd732 bit 0 sets, and the player can move on the next press."""
+    if _GBA:
+        import frlg
+        return frlg.map_loaded(S._emulator)
     return S._emulator.read_range(_MAP_HEADER, 2) != b"\x00\x00"
+
+
+def _gba_box_text() -> str:
+    """FireRed: the text in the open box, one line (Red's _box_lines equivalent)."""
+    d = S._reader.read_dialog() or {}
+    return (d.get("text") or "").replace("\n", " ").strip() if d.get("active") else ""
 
 
 def _state_dict() -> dict:
@@ -398,13 +494,18 @@ def _state_dict() -> dict:
     return state
 
 
+def _gba_ui_open() -> bool:
+    import frlg
+    return frlg.ui_open(S._emulator, S._reader.read_dialog() or {})
+
+
 def _pose() -> dict:
     """Sync helper for /action/traced — run via S._run_sync."""
     mi = S._reader.read_map_info()  # {"map_id","map_name"}
     pl = S._reader.read_player()  # {"position":{"y","x"}, "facing", ...}
     pos = pl.get("position") or {}
     return {"map_id": mi.get("map_id"), "map_name": mi.get("map_name"), "pos": [pos.get("x"), pos.get("y")], "facing": pl.get("facing"),
-            "ui": _ui_open(), "loaded": _map_loaded()}
+            "ui": _gba_ui_open() if _GBA else _ui_open(), "loaded": _map_loaded()}
 
 
 @S.app.middleware("http")
@@ -440,15 +541,20 @@ _audio_stats = {"captured_bytes": 0, "held_bytes": 0, "dropped_bytes": 0}  # pro
 
 def _audio_capture(emu) -> None:
     try:
-        snd = emu._pyboy.sound
-        if not _audio_info:
-            fmt = snd.raw_buffer_format
-            _audio_info.update(sample_rate=snd.sample_rate, channels=2,
-                               sample_format={"b": "s8", "h": "s16le"}[fmt], bytes_per_sample={"b": 1, "h": 2}[fmt])
-        head = snd.raw_buffer_head
-        if head <= 0:
+        if _GBA:  # frlg.py asks mGBA's resampler for exactly 1/60 s of 48 kHz s16 stereo per frame
+            if not _audio_info:
+                _audio_info.update(sample_rate=48000, channels=2, sample_format="s16le", bytes_per_sample=2)
+            chunk = emu.read_audio()
+        else:
+            snd = emu._pyboy.sound
+            if not _audio_info:
+                fmt = snd.raw_buffer_format
+                _audio_info.update(sample_rate=snd.sample_rate, channels=2,
+                                   sample_format={"b": "s8", "h": "s16le"}[fmt], bytes_per_sample={"b": 1, "h": 2}[fmt])
+            head = snd.raw_buffer_head
+            chunk = bytes(snd.raw_buffer[:head]) if head > 0 else b""
+        if not chunk:
             return
-        chunk = bytes(snd.raw_buffer[:head])
     except Exception as e:
         print(f"[audio] {e}")
         return
@@ -506,6 +612,9 @@ async def _ticker():
             async with _lock:
                 try:
                     await S._run_sync(emu.tick, FRAMES_PER_TICK)
+                    if _GBA:
+                        import frlg
+                        await S._run_sync(frlg.hold_fast_text, emu)
                 except Exception as e:  # never let the ticker die
                     print(f"[ticker] {e}")
         await asyncio.sleep(max(0.0, TICK_PERIOD - (time.time() - t0)))
@@ -516,10 +625,49 @@ from fastapi.responses import FileResponse, StreamingResponse  # noqa: E402
 _STREAM_HTML = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stream.html")
 
 
+_STREAM_V2_HTML = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stream_v2.html")
+
+
 @S.app.get("/stream")
 async def stream_page():
-    """Fixed-size OBS-friendly view: canvas fed by the WebSocket frames + Qwen's narration."""
-    return FileResponse(_STREAM_HTML, media_type="text/html", headers={"Cache-Control": "no-store"})
+    """Fixed-size OBS-friendly view: canvas fed by the WebSocket frames + the model's narration.
+    GBA games (v2, FireRed) get the v2 layout; Red keeps the v1 page."""
+    return FileResponse(_STREAM_V2_HTML if _GBA else _STREAM_HTML, media_type="text/html",
+                        headers={"Cache-Control": "no-store"})
+
+
+# Upstream's POST /event rebuilds each event from text/description/category only, so the turn tag and the
+# v2 intent headline that run_benchmark sends never reached the page (2026-11-20: Neon wrote an intent every
+# turn and the headline stayed empty). Replace the route with one that passes those two through as well.
+if hasattr(S.app, "router"):
+    S.app.router.routes[:] = [r for r in S.app.router.routes
+                              if not (getattr(r, "path", None) == "/event" and "POST" in (getattr(r, "methods", None) or ()))]
+
+
+@S.app.post("/event")
+async def push_event(body: dict):
+    """Agent narration for the stream page: upstream's fields plus `intent` and `turn`."""
+    typ = body.get("type")
+    if not typ:
+        raise HTTPException(422, "type is required")
+    event = {"type": typ}
+    for k in ("text", "description", "category", "intent", "turn"):
+        if body.get(k) is not None:
+            event[k] = body[k]
+    if typ in ("key_moment", "moment") and body.get("description") \
+            and S._active_session is not None and S._session_mgr is not None:
+        S._session_mgr.add_milestone(S._active_session, body["description"], body.get("category") or "milestone")
+    await S.broadcast(event)
+    return {"success": True, "broadcast_to": len(S._ws_clients)}
+
+
+@S.app.get("/stream/{version}")
+async def stream_page_version(version: str):
+    """Either layout on demand, for side-by-side checks."""
+    if version not in ("v1", "v2"):
+        raise HTTPException(404, "unknown layout")
+    return FileResponse(_STREAM_V2_HTML if version == "v2" else _STREAM_HTML, media_type="text/html",
+                        headers={"Cache-Control": "no-store"})
 
 
 @S.app.get("/audio/info")
@@ -568,6 +716,51 @@ async def audio_pcm():
     return StreamingResponse(gen(), media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
 
 
+_RUNS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runs")
+_FINISHED = {"budget", "beat_brock", "beat_misty"}   # a stopped/crashed run is not a result, so never the record
+
+
+def _record_for(category: str) -> dict:
+    """The best finished run in this category, for the v2 page's speedrun splits: furthest milestone, then the
+    fewest turns to reach it. A run on this harness version always wins over an older one, whose buttons differed
+    (`older_harness` tells the page to say so). Reads the summaries the runner writes at the end of every run, so a run becomes
+    the record the moment it finishes. Calibration runs count while v2 has no scored runs, and say so."""
+    from qwen_red import HARNESS_VERSION
+    best, best_key = None, None
+    try:
+        names = os.listdir(_RUNS_DIR)
+    except OSError:
+        return {}
+    for name in names:
+        path = os.path.join(_RUNS_DIR, name, "summary.json")
+        try:
+            with open(path) as f:
+                s = __import__("json").load(f)
+        except (OSError, ValueError):
+            continue
+        if s.get("category") != category or s.get("termination_reason") not in _FINISHED:
+            continue
+        ms = {m["key"]: m["turn"] for m in s.get("milestones") or [] if m.get("turn") is not None}
+        idx = s.get("furthest_index", -1)
+        if idx is None or idx < 0 or not ms:
+            continue
+        key = (s.get("harness_version") != HARNESS_VERSION, -idx, ms.get(s.get("furthest_key"), 10**9))
+        if best_key is None or key < best_key:
+            best_key, best = key, s
+    if best is None:
+        return {}
+    return {"run_id": best.get("run_id"), "model": best.get("display_name") or best.get("model"),
+            "calibration": bool(best.get("calibration")), "older_harness": best_key[0], "furthest": best.get("furthest_label"),
+            "turns_used": best.get("turns_used"),
+            "splits": {m["key"]: m["turn"] for m in best.get("milestones") or [] if m.get("turn") is not None}}
+
+
+@S.app.get("/record")
+async def get_record(category: str = "frlg-tab"):
+    """Speedrun comparison for the stream page: the record run's turn at each milestone ({} when none yet)."""
+    return await S._run_sync(_record_for, category)
+
+
 @S.app.get("/events/recent")
 async def recent_events(n: int = 20):
     """Polling fallback for the stream page: last n narration/milestone events."""
@@ -592,9 +785,10 @@ async def traced_action(req: S.ActionRequest):
                     break
                 settle = _last_settle.get("busy_reason")  # "cleared" or "capped"; capped = the scene never settled
                 after = await S._run_sync(_pose)
-                if after.get("map_id") != before.get("map_id"):
+                if after.get("map_id") != before.get("map_id") and not _GBA:
                     after = await _settle_warp(after)
-                said = await S._run_sync(lambda: _box_lines() if _dialog_open() else "")
+                said = (await S._run_sync(_gba_box_text) if _GBA
+                        else await S._run_sync(lambda: _box_lines() if _dialog_open() else ""))
             step = {"action": a, "before": before, "after": after, "dialog": detail, "settle": settle}
             if said and not isinstance(detail, dict):
                 step["said"] = said  # the page a plain press left on screen (a_until carries its own transcript)
@@ -721,7 +915,10 @@ async def get_run_meta():
 
 @S.app.get("/milestones")
 async def get_milestones():
-    return {"ladder": [{"key": k, "label": l} for k, l, _ in _LADDER], "hit": _milestones,
+    ladder = _LADDER
+    if _GBA:
+        from frlg_milestones import MILESTONES as ladder
+    return {"ladder": [{"key": k, "label": l} for k, l, _ in ladder], "hit": _milestones,
             "epoch": _game_epoch}
 
 
@@ -729,6 +926,29 @@ async def get_milestones():
 async def get_frame():
     """One consistent frame for the harness: state + screenshot + ascii."""
     S._ensure_emulator()
+    if _GBA:
+        async with _lock:
+            settle = await _settle_gba()
+
+            def _build_gba():
+                import frlg
+                state = _state_dict()
+                b64 = base64.b64encode(S._get_screenshot_bytes()).decode("ascii")
+                dlg = state.get("dialog") or {}
+                in_battle = bool((state.get("battle") or {}).get("in_battle"))
+                menu_open = frlg.menu_open(S._emulator, dlg)
+                ascii_map = None
+                if not in_battle and not menu_open and _map_loaded():
+                    # FireRed's map comes back as frame["ascii"]; the state keeps no "collision" key, so the TAB
+                    # runner's Red build_map returns None and falls through to this (frlg_collision.py).
+                    import frlg_collision
+                    col = frlg_collision.build_collision_grid(S._emulator)
+                    ascii_map = None if col.get("error") else frlg_collision.render_ascii(col)
+                return {"state": state, "screenshot_b64": b64, "ascii": ascii_map, "screen_text": _gba_box_text(),
+                        "warps": [], "dialog_open": bool(dlg.get("active")), "menu_open": menu_open,
+                        "map_loaded": _map_loaded(), "in_battle": in_battle,
+                        "settle": settle}
+            return await S._run_sync(_build_gba)
     async with _lock:
         # Test run 3 (2026-09-08): black or fading screenshots and pre-warp coordinates went to the model
         # (T121/T186/T189), and Oak's intercept ran while she was thinking so the prompt said Pallet but the
@@ -759,7 +979,12 @@ def main():
     ap.add_argument("--load-state", default=None)
     ap.add_argument("--data-dir", default="~/.pokemon-agent")
     a = ap.parse_args()
-    S.configure(S.GameConfig(rom_path=os.path.abspath(a.rom), game_type="red", port=a.port,
+    global _GBA
+    _GBA = a.rom.lower().endswith(".gba")
+    if _GBA:
+        import frlg
+        frlg.install()
+    S.configure(S.GameConfig(rom_path=os.path.abspath(a.rom), game_type="firered" if _GBA else "red", port=a.port,
                              data_dir=os.path.expanduser(a.data_dir), load_state=a.load_state))
     uvicorn.run(S.app, host="0.0.0.0", port=a.port, log_level="warning")
 

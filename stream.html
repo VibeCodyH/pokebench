@@ -43,7 +43,7 @@
   .card-ribbon .ribbon-meta b{font:800 10px var(--mono);color:var(--paper)}
   .card-ribbon .ribbon-meta .sep{opacity:.6}
   #screen-wrap{background:#25302a;display:flex;align-items:center;justify-content:center;overflow:hidden;line-height:0;flex:0 0 576px;height:576px}
-  #screen{display:block;width:640px;height:576px;image-rendering:pixelated;image-rendering:crisp-edges;object-fit:fill;background:#1e2a22;flex:none}
+  #screen{display:block;width:640px;height:576px;image-rendering:pixelated;image-rendering:crisp-edges;object-fit:contain;background:#1e2a22;flex:none}
   /* thought bubble 190px */
   .thought-card{position:relative;background:var(--paper);border:3px solid var(--ink);border-radius:9px;box-shadow:5px 6px 0 var(--ink);padding:13px 14px 10px 14px;height:190px;flex:0 0 190px;display:flex;gap:12px;overflow:hidden;box-sizing:border-box}
   .thought-card::before{content:"";position:absolute;left:-9px;top:38px;width:16px;height:16px;background:var(--paper);border-left:3px solid var(--ink);border-bottom:3px solid var(--ink);transform:rotate(45deg);z-index:1}
@@ -141,7 +141,7 @@
   <div id="main">
     <div class="left-col">
       <div class="gb-card">
-        <div class="card-ribbon"><span>NOW PLAYING · POKÉMON RED</span><span class="ribbon-meta"><b id="rLoc">—</b><span class="sep"> · </span><span id="rPos">—</span><span class="sep"> · </span>$<span id="rMoney">—</span><span class="sep"> · </span>dex <span id="rDex">0</span></span></div>
+        <div class="card-ribbon"><span id="nowPlaying">NOW PLAYING · POKÉMON RED</span><span class="ribbon-meta"><b id="rLoc">—</b><span class="sep"> · </span><span id="rPos">—</span><span class="sep"> · </span>$<span id="rMoney">—</span><span class="sep"> · </span>dex <span id="rDex">0</span></span></div>
         <div id="screen-wrap"><img id="screen" alt="game"></div>
         <span id="rCell" hidden>—</span>
       </div>
@@ -250,9 +250,9 @@ function applyFamily(modelId){
   ['primary','light','shirt','dark'].forEach(k=>{ if(f[k]) el.style.setProperty('--sp-'+k,f[k]); else el.style.removeProperty('--sp-'+k); });
   $('spriteName').textContent=f.name; $('thinkHead').textContent=f.name+' IS THINKING';
 }
-const RUNG_SHORT={left_house:'House',route_1:'Route 1',got_starter:'Starter',viridian_city:'Viridian',got_parcel:'Parcel',got_pokedex:'Pokédex',viridian_forest:'Forest',pewter_city:'Pewter',pewter_gym:'Gym',beat_brock:'Brock'};
+const RUNG_SHORT={mt_moon:'Mt. Moon',cerulean_city:'Cerulean',beat_misty:'Misty',left_house:'House',route_1:'Route 1',got_starter:'Starter',viridian_city:'Viridian',got_parcel:'Parcel',got_pokedex:'Pokédex',viridian_forest:'Forest',pewter_city:'Pewter',pewter_gym:'Gym',beat_brock:'Brock'};
 let ladder=[], hit={}, lastModel='', lastGameId='';
-function renderLadder(){
+function renderLadder(){ $('ladder').style.gridTemplateColumns=`repeat(${(ladder||[]).length||10},1fr)`;
   if(!ladder.length) return;
   let nextSeen=false;
   $('ladder').innerHTML=ladder.map(r=>{
@@ -295,12 +295,14 @@ async function pollMeta(){
     // bubble and the session clock live only in this page, so /games/new cannot clear them.
     // Keyed on the game id rather than the model so restarting the SAME model also resets.
     const gid=(g&&g.active&&g.active.id)||'';
+    // The first poll after a page load only learns the id: the WebSocket has already replayed this
+    // game's backlog, and wiping it here left a late-joining viewer with an empty thought and log.
     if(gid && gid!==lastGameId){
-      lastGameId=gid;
-      $('log').innerHTML=''; _lastLogText=''; caught=0;
-      setThought(''); setInputs(''); sesAnchor=Date.now(); stallS=0;
+      const wasPlaying=!!lastGameId; lastGameId=gid;
+      if(wasPlaying){ $('log').innerHTML=''; _lastLogText=''; caught=0;
+        setThought(''); setInputs(''); sesAnchor=Date.now(); stallS=0; }
     }
-    if(rm&&rm.model){ const ctxTxt = rm.ctx ? ` · ${Math.round(rm.ctx/1024)}K ctx` : ''; $('tagline').textContent=`${rm.route==='api'?'API':'LOCAL'} LLM · POKÉMON RED`; $('model').textContent=`${rm.display_name||rm.model} · ${rm.route||'local'}${ctxTxt}`; if(rm.model!==lastModel){ lastModel=rm.model; applyFamily(rm.model); } }
+    if(rm&&rm.model){ const ctxTxt = rm.ctx ? ` · ${Math.round(rm.ctx/1024)}K ctx` : ''; const game = rm.game==='firered' ? 'POKÉMON FIRERED' : 'POKÉMON RED'; $('tagline').textContent=`${rm.route==='api'?'API':'LOCAL'} LLM · ${game}`; $('nowPlaying').textContent=`NOW PLAYING · ${game}`; $('model').textContent=`${rm.display_name||rm.model} · ${rm.route||'local'}${ctxTxt}`; if(rm.model!==lastModel){ lastModel=rm.model; applyFamily(rm.model); } }
     const p=s.player||{}, map=s.map||{}, pos=p.position||{}, fl=s.flags||{};
     $('rLoc').textContent=map.map_name||'—';
     $('rCell').textContent=(s.collision&&s.collision.player_cell)||'E5';
